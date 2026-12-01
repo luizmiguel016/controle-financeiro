@@ -13,6 +13,7 @@ import com.ifpr.backend.dto.WalletUpdateDTO;
 import com.ifpr.backend.entity.User;
 import com.ifpr.backend.entity.Wallet;
 import com.ifpr.backend.repository.WalletRepository;
+import com.ifpr.backend.exception.ConflictException;
 
 @Service 
 public class WalletService {
@@ -90,17 +91,23 @@ public class WalletService {
                 });
     }
 
+    
     @Transactional
     public boolean deleteOwned(Long id, User owner) {
 
-        Optional<Wallet> wallet = walletRepository.findByIdAndOwner_Id(id, owner.getId());
+        Optional<Wallet> wallet =walletRepository.findByIdAndOwner_Id(id, owner.getId());
 
         if (wallet.isEmpty()) {
             return false;
+        }
+
+        if (walletRepository.hasTransactions(id)) {
+            throw new ConflictException("Não é possível excluir uma carteira que possui transações");
         }
 
         walletRepository.delete(wallet.get());
 
         return true;
     }
+
 }
