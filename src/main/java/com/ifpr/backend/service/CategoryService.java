@@ -11,6 +11,7 @@ import com.ifpr.backend.dto.CategoryResponseDTO;
 import com.ifpr.backend.dto.CategoryUpdateDTO;
 import com.ifpr.backend.entity.Category;
 import com.ifpr.backend.entity.User;
+import com.ifpr.backend.exception.ConflictException;
 import com.ifpr.backend.repository.CategoryRepository;
 
 @Service
@@ -93,10 +94,14 @@ public class CategoryService {
     @Transactional
     public boolean deleteOwned(Long id, User owner) {
 
-        Optional<Category> category = categoryRepository.findByIdAndUser_Id(id, owner.getId());
+        Optional<Category> category = categoryRepository.findByIdAndUser_Id(id,owner.getId());
 
         if (category.isEmpty()) {
             return false;
+        }
+
+        if (categoryRepository.hasTransactions(id)) {
+            throw new ConflictException("Não é possível excluir uma categoria que possui transações");
         }
 
         categoryRepository.delete(category.get());
