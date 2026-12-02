@@ -21,6 +21,7 @@ import com.ifpr.backend.entity.User;
 import com.ifpr.backend.entity.Wallet;
 import com.ifpr.backend.entity.WalletMember;
 import com.ifpr.backend.entity.WalletRole;
+import com.ifpr.backend.repository.UserRepository;
 import com.ifpr.backend.repository.WalletMemberRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -29,12 +30,16 @@ class WalletMemberServiceTest {
     @Mock
     private WalletMemberRepository walletMemberRepository;
 
+    @Mock
+    private UserRepository userRepository;
+
     private WalletMemberService walletMemberService;
 
     @BeforeEach
     void setUp() {
         walletMemberService = new WalletMemberService(
-                walletMemberRepository
+                walletMemberRepository,
+                userRepository
         );
     }
 
