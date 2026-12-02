@@ -1,3 +1,4 @@
+
 package com.ifpr.backend.service;
 
 import java.time.LocalDateTime;
@@ -12,16 +13,22 @@ import com.ifpr.backend.dto.WalletResponseDTO;
 import com.ifpr.backend.dto.WalletUpdateDTO;
 import com.ifpr.backend.entity.User;
 import com.ifpr.backend.entity.Wallet;
-import com.ifpr.backend.repository.WalletRepository;
+import com.ifpr.backend.entity.WalletMember;
+import com.ifpr.backend.entity.WalletRole;
 import com.ifpr.backend.exception.ConflictException;
+import com.ifpr.backend.repository.WalletMemberRepository;
+import com.ifpr.backend.repository.WalletRepository;
 
-@Service 
+@Service
 public class WalletService {
-    
-    private final WalletRepository walletRepository;
 
-    public WalletService(WalletRepository walletRepository) {
+    private final WalletRepository walletRepository;
+    private final WalletMemberRepository walletMemberRepository;
+
+    public WalletService(WalletRepository walletRepository, WalletMemberRepository walletMemberRepository) {
+
         this.walletRepository = walletRepository;
+        this.walletMemberRepository = walletMemberRepository;
     }
 
     @Transactional
@@ -34,6 +41,14 @@ public class WalletService {
         wallet.setCreatedAt(LocalDateTime.now());
 
         Wallet savedWallet = walletRepository.save(wallet);
+
+        WalletMember membership = new WalletMember();
+
+        membership.setWallet(savedWallet);
+        membership.setUser(owner);
+        membership.setRole(WalletRole.OWNER);
+
+        walletMemberRepository.save(membership);
 
         return new WalletResponseDTO(
                 savedWallet.getId(),
@@ -62,40 +77,39 @@ public class WalletService {
     public Optional<WalletResponseDTO> findOwnedById(Long id, User owner) {
 
         return walletRepository
-            .findByIdAndOwner_Id(id, owner.getId())
-            .map(wallet -> new WalletResponseDTO(
-                    wallet.getId(),
-                    wallet.getName(),
-                    owner.getId(),
-                    wallet.getCreatedAt()
-            ));
+                .findByIdAndOwner_Id(id, owner.getId())
+                .map(wallet -> new WalletResponseDTO(
+                        wallet.getId(),
+                        wallet.getName(),
+                        owner.getId(),
+                        wallet.getCreatedAt()
+                ));
     }
 
     @Transactional
     public Optional<WalletResponseDTO> updateOwned(Long id, WalletUpdateDTO dto, User owner) {
-        
+
         return walletRepository
                 .findByIdAndOwner_Id(id, owner.getId())
                 .map(wallet -> {
-                    
+
                     wallet.setName(dto.name().trim());
 
-                    Wallet updateWallet = walletRepository.save(wallet);
+                    Wallet updatedWallet = walletRepository.save(wallet);
 
                     return new WalletResponseDTO(
-                            updateWallet.getId(),
-                            updateWallet.getName(),
+                            updatedWallet.getId(),
+                            updatedWallet.getName(),
                             owner.getId(),
-                            updateWallet.getCreatedAt()
+                            updatedWallet.getCreatedAt()
                     );
                 });
     }
 
-    
     @Transactional
     public boolean deleteOwned(Long id, User owner) {
 
-        Optional<Wallet> wallet =walletRepository.findByIdAndOwner_Id(id, owner.getId());
+        Optional<Wallet> wallet = walletRepository.findByIdAndOwner_Id(id, owner.getId());
 
         if (wallet.isEmpty()) {
             return false;
@@ -105,9 +119,11 @@ public class WalletService {
             throw new ConflictException("Não é possível excluir uma carteira que possui transações");
         }
 
+        walletMemberRepository.deleteByWallet_Id(id);
+        walletMemberRepository.flush();
+
         walletRepository.delete(wallet.get());
 
         return true;
     }
-
 }

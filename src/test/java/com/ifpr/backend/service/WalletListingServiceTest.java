@@ -15,6 +15,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.ifpr.backend.dto.WalletResponseDTO;
 import com.ifpr.backend.entity.User;
 import com.ifpr.backend.entity.Wallet;
+import com.ifpr.backend.repository.WalletMemberRepository;
 import com.ifpr.backend.repository.WalletRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -22,6 +23,9 @@ class WalletListingServiceTest {
 
     @Mock
     private WalletRepository walletRepository;
+
+    @Mock
+    private WalletMemberRepository walletMemberRepository;
 
     @Test
     void shouldListOnlyWalletsOwnedByAuthenticatedUser() {
@@ -38,7 +42,10 @@ class WalletListingServiceTest {
         when(walletRepository.findByOwner_Id(3L))
                 .thenReturn(List.of(wallet));
 
-        WalletService walletService = new WalletService(walletRepository);
+        WalletService walletService = new WalletService(
+                walletRepository,
+                walletMemberRepository
+        );
 
         List<WalletResponseDTO> response =
                 walletService.listOwned(owner);

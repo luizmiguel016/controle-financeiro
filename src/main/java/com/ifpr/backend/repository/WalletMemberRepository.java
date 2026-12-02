@@ -14,4 +14,6 @@ public interface WalletMemberRepository extends JpaRepository<WalletMember, Long
     Optional<WalletMember> findByWallet_IdAndUser_Id(Long walletId, Long userId);
 
     boolean existsByWallet_IdAndUser_Id(Long walletId, Long userId);
+
+    void deleteByWallet_Id(Long walletId);
 }

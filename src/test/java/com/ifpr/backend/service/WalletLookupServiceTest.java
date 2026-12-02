@@ -17,6 +17,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.ifpr.backend.dto.WalletResponseDTO;
 import com.ifpr.backend.entity.User;
 import com.ifpr.backend.entity.Wallet;
+import com.ifpr.backend.repository.WalletMemberRepository;
 import com.ifpr.backend.repository.WalletRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -25,11 +26,17 @@ class WalletLookupServiceTest {
     @Mock
     private WalletRepository walletRepository;
 
+    @Mock
+    private WalletMemberRepository walletMemberRepository;
+
     private WalletService walletService;
 
     @BeforeEach
     void setUp() {
-        walletService = new WalletService(walletRepository);
+        walletService = new WalletService(
+                walletRepository,
+                walletMemberRepository
+        );
     }
 
     @Test
