@@ -1,4 +1,3 @@
-
 package com.ifpr.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -22,7 +21,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.ifpr.backend.entity.Category;
 import com.ifpr.backend.entity.TransactionType;
 import com.ifpr.backend.entity.User;
-import com.ifpr.backend.exception.ConflictException;
+import com.ifpr.backend.exception.BusinessException;
 import com.ifpr.backend.repository.CategoryRepository;
 
 @ExtendWith(MockitoExtension.class)
@@ -83,8 +82,8 @@ class CategoryDeletionServiceTest {
         when(categoryRepository.hasTransactions(20L))
                 .thenReturn(true);
 
-        ConflictException exception = assertThrows(
-                ConflictException.class,
+        BusinessException exception = assertThrows(
+                BusinessException.class,
                 () -> categoryService.deleteOwned(20L, owner)
         );
 
