@@ -3,6 +3,7 @@ package com.ifpr.backend.controller;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -17,7 +18,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 
+import com.ifpr.backend.dto.WalletMemberCreationDTO;
 import com.ifpr.backend.dto.WalletMemberResponseDTO;
 import com.ifpr.backend.entity.User;
 import com.ifpr.backend.entity.WalletRole;
@@ -158,5 +161,84 @@ class WalletMemberControllerTest {
 
         verify(walletMemberService)
                 .listMembers(99999L, requester);
+    }
+
+    @Test
+    void shouldAddMemberAndReturn201() {
+
+        User owner = new User();
+        owner.setId(3L);
+
+        WalletMemberCreationDTO request =
+                new WalletMemberCreationDTO(
+                        "editor@example.com",
+                        WalletRole.EDITOR
+                );
+
+        WalletMemberResponseDTO expectedResponse =
+                new WalletMemberResponseDTO(
+                        101L,
+                        10L,
+                        4L,
+                        "Editor",
+                        "editor@example.com",
+                        WalletRole.EDITOR,
+                        LocalDateTime.of(2026, 12, 2, 14, 0)
+                );
+
+        when(walletMemberService.addMember(10L, request, owner))
+                .thenReturn(expectedResponse);
+
+        ResponseEntity<WalletMemberResponseDTO> result =
+                walletMemberController.addMember(
+                        10L,
+                        request,
+                        owner
+                );
+
+        assertEquals(
+                HttpStatus.CREATED,
+                result.getStatusCode()
+        );
+
+        assertSame(expectedResponse, result.getBody());
+
+        verify(walletMemberService)
+                .addMember(10L, request, owner);
+    }
+
+    @Test
+    void shouldPropagateAccessDeniedFromService() {
+
+        User editor = new User();
+        editor.setId(4L);
+
+        WalletMemberCreationDTO request =
+                new WalletMemberCreationDTO(
+                        "viewer@example.com",
+                        WalletRole.VIEWER
+                );
+
+        when(walletMemberService.addMember(10L, request, editor))
+                .thenThrow(new AccessDeniedException(
+                        "Somente o proprietário pode adicionar membros"
+                ));
+
+        AccessDeniedException exception = assertThrows(
+                AccessDeniedException.class,
+                () -> walletMemberController.addMember(
+                        10L,
+                        request,
+                        editor
+                )
+        );
+
+        assertEquals(
+                "Somente o proprietário pode adicionar membros",
+                exception.getMessage()
+        );
+
+        verify(walletMemberService)
+                .addMember(10L, request, editor);
     }
 }
