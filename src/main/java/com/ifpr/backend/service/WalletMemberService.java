@@ -1,4 +1,3 @@
-
 package com.ifpr.backend.service;
 
 import java.util.List;
@@ -74,7 +73,8 @@ public class WalletMemberService {
                                 requester.getId()
                         )
                         .orElseThrow(() ->
-                                new ResourceNotFoundException("Carteira não encontrada"));
+                                new ResourceNotFoundException("Carteira não encontrada")
+                        );
 
         boolean isOwner =
                 requesterMembership.getRole() == WalletRole.OWNER
@@ -101,7 +101,8 @@ public class WalletMemberService {
         User newMember = userRepository
                 .findByEmailIgnoreCase(email)
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Usuário não encontrado"));
+                        new ResourceNotFoundException("Usuário não encontrado")
+                );
 
         boolean alreadyMember =
                 walletMemberRepository.existsByWallet_IdAndUser_Id(
@@ -119,7 +120,8 @@ public class WalletMemberService {
         membership.setUser(newMember);
         membership.setRole(request.role());
 
-        WalletMember savedMember = walletMemberRepository.saveAndFlush(membership);
+        WalletMember savedMember =
+                walletMemberRepository.saveAndFlush(membership);
 
         return new WalletMemberResponseDTO(
                 savedMember.getId(),
@@ -142,7 +144,8 @@ public class WalletMemberService {
                                 requester.getId()
                         )
                         .orElseThrow(() ->
-                                new ResourceNotFoundException("Carteira não encontrada"));
+                                new ResourceNotFoundException("Carteira não encontrada")
+                        );
 
         boolean isOwner =
                 requesterMembership.getRole() == WalletRole.OWNER
@@ -178,7 +181,8 @@ public class WalletMemberService {
                                 memberUserId
                         )
                         .orElseThrow(() ->
-                                new ResourceNotFoundException("Membro não encontrado nesta carteira"));
+                                new ResourceNotFoundException("Membro não encontrado nesta carteira")
+                        );
 
         if (targetMembership.getRole() == WalletRole.OWNER) {
             throw new BusinessException("Não é possível alterar o papel do proprietário");
@@ -202,5 +206,61 @@ public class WalletMemberService {
                 targetMembership.getRole(),
                 targetMembership.getJoinedAt()
         );
+    }
+
+    @Transactional
+    public void removeMember(
+            Long walletId,
+            Long memberUserId,
+            User requester) {
+
+        WalletMember requesterMembership =
+                walletMemberRepository
+                        .findByWallet_IdAndUser_Id(
+                                walletId,
+                                requester.getId()
+                        )
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException("Carteira não encontrada")
+                        );
+
+        boolean isOwner =
+                requesterMembership.getRole() == WalletRole.OWNER
+                && requester.getId().equals(
+                        requesterMembership
+                                .getWallet()
+                                .getOwner()
+                                .getId()
+                );
+
+        if (!isOwner) {
+            throw new AccessDeniedException("Somente o proprietário pode remover membros");
+        }
+
+        Long ownerId = requesterMembership
+                .getWallet()
+                .getOwner()
+                .getId();
+
+        if (ownerId.equals(memberUserId)) {
+            throw new BusinessException("Não é possível remover o proprietário da carteira");
+        }
+
+        WalletMember targetMembership =
+                walletMemberRepository
+                        .findByWallet_IdAndUser_Id(
+                                walletId,
+                                memberUserId
+                        )
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException("Membro não encontrado nesta carteira")
+                        );
+
+        if (targetMembership.getRole() == WalletRole.OWNER) {
+            throw new BusinessException("Não é possível remover o proprietário da carteira");
+        }
+
+        walletMemberRepository.delete(targetMembership);
+        walletMemberRepository.flush();
     }
 }

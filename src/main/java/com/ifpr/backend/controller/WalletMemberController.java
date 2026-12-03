@@ -6,6 +6,7 @@ import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -36,7 +37,11 @@ public class WalletMemberController {
     @GetMapping
     public ResponseEntity<List<WalletMemberResponseDTO>> listMembers(@PathVariable Long walletId, @AuthenticationPrincipal User requester) {
 
-        Optional<List<WalletMemberResponseDTO>> response = walletMemberService.listMembers(walletId, requester);
+        Optional<List<WalletMemberResponseDTO>> response =
+                walletMemberService.listMembers(
+                        walletId,
+                        requester
+                );
 
         if (response.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -46,7 +51,10 @@ public class WalletMemberController {
     }
 
     @PostMapping
-    public ResponseEntity<WalletMemberResponseDTO> addMember(@PathVariable Long walletId, @Valid @RequestBody WalletMemberCreationDTO request, @AuthenticationPrincipal User requester) {
+    public ResponseEntity<WalletMemberResponseDTO> addMember(
+            @PathVariable Long walletId,
+            @Valid @RequestBody WalletMemberCreationDTO request,
+            @AuthenticationPrincipal User requester) {
 
         WalletMemberResponseDTO response =
                 walletMemberService.addMember(
@@ -55,13 +63,16 @@ public class WalletMemberController {
                         requester
                 );
 
-        return ResponseEntity 
+        return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(response);
     }
 
     @PatchMapping("/{userId}")
-    public ResponseEntity<WalletMemberResponseDTO> updateMemberRole(@PathVariable Long walletId, @PathVariable Long userId, @Valid @RequestBody WalletMemberRoleUpdateDTO request, 
+    public ResponseEntity<WalletMemberResponseDTO> updateMemberRole(
+            @PathVariable Long walletId,
+            @PathVariable Long userId,
+            @Valid @RequestBody WalletMemberRoleUpdateDTO request,
             @AuthenticationPrincipal User requester) {
 
         WalletMemberResponseDTO response =
@@ -73,5 +84,17 @@ public class WalletMemberController {
                 );
 
         return ResponseEntity.ok(response);
+    }
+
+    @DeleteMapping("/{userId}")
+    public ResponseEntity<Void> removeMember(@PathVariable Long walletId, @PathVariable Long userId, @AuthenticationPrincipal User requester) {
+
+        walletMemberService.removeMember(
+                walletId,
+                userId,
+                requester
+        );
+
+        return ResponseEntity.noContent().build();
     }
 }
