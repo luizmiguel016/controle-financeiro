@@ -13,6 +13,7 @@ import com.ifpr.backend.dto.TransactionResponseDTO;
 import com.ifpr.backend.dto.TransactionUpdateDTO;
 import com.ifpr.backend.entity.Category;
 import com.ifpr.backend.entity.Transaction;
+import com.ifpr.backend.entity.TransactionType;
 import com.ifpr.backend.entity.User;
 import com.ifpr.backend.entity.Wallet;
 import com.ifpr.backend.entity.WalletMember;
@@ -29,7 +30,10 @@ public class TransactionService {
     private final CategoryRepository categoryRepository;
     private final WalletMemberRepository walletMemberRepository;
 
-    public TransactionService(TransactionRepository transactionRepository, CategoryRepository categoryRepository, WalletMemberRepository walletMemberRepository) {
+    public TransactionService(
+            TransactionRepository transactionRepository,
+            CategoryRepository categoryRepository,
+            WalletMemberRepository walletMemberRepository) {
 
         this.transactionRepository = transactionRepository;
         this.categoryRepository = categoryRepository;
@@ -84,14 +88,19 @@ public class TransactionService {
         transaction.setCreatedBy(author);
         transaction.setCreatedAt(LocalDateTime.now());
 
-        Transaction savedTransaction =
-                transactionRepository.save(transaction);
+        Transaction savedTransaction = transactionRepository.save(transaction);
 
         return Optional.of(toResponse(savedTransaction));
     }
 
     @Transactional(readOnly = true)
     public Optional<List<TransactionResponseDTO>> listByWallet(Long walletId, User requester) {
+
+        return listByWallet(walletId, null, requester);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<List<TransactionResponseDTO>> listByWallet(Long walletId, String type, User requester) {
 
         Optional<WalletMember> membership =
                 walletMemberRepository.findByWallet_IdAndUser_Id(
@@ -103,11 +112,35 @@ public class TransactionService {
             return Optional.empty();
         }
 
-        List<TransactionResponseDTO> response =
-                transactionRepository.findByWallet_Id(walletId)
-                        .stream()
-                        .map(this::toResponse)
-                        .toList();
+        List<Transaction> transactions;
+
+        if (type == null) {
+
+            transactions = transactionRepository.findByWallet_Id(
+                    walletId
+            );
+
+        } else {
+
+            TransactionType transactionType;
+
+            try {
+                transactionType = TransactionType.valueOf(type);
+            } catch (IllegalArgumentException exception) {
+                throw new BusinessException("Tipo de transação inválido: utilize INCOME ou EXPENSE");
+            }
+
+            transactions =
+                    transactionRepository.findByWallet_IdAndType(
+                            walletId,
+                            transactionType
+                    );
+        }
+
+        List<TransactionResponseDTO> response = transactions
+                .stream()
+                .map(this::toResponse)
+                .toList();
 
         return Optional.of(response);
     }
@@ -146,7 +179,6 @@ public class TransactionService {
         }
 
         Transaction transaction = existingTransaction.get();
-
         Long sourceWalletId = transaction.getWallet().getId();
 
         Optional<WalletMember> sourceMembership =
@@ -159,8 +191,7 @@ public class TransactionService {
             return Optional.empty();
         }
 
-        requireWritePermission(sourceMembership.get(), requester
-        );
+        requireWritePermission(sourceMembership.get(), requester);
 
         Wallet destinationWallet;
 
@@ -244,27 +275,27 @@ public class TransactionService {
         boolean isActualOwner =
                 role == WalletRole.OWNER
                 && requester.getId().equals(
-                        membership.getWallet()
-                                .getOwner()
-                                .getId()
+                        membership.getWallet().getOwner().getId()
                 );
 
-        boolean isEditor =
-                role == WalletRole.EDITOR;
+        boolean isEditor = role == WalletRole.EDITOR;
 
         if (!isActualOwner && !isEditor) {
             throw new AccessDeniedException("Somente proprietário ou editor podem modificar transações");
         }
     }
 
-    private void validateCategoryType(Category category, com.ifpr.backend.entity.TransactionType transactionType) {
+    private void validateCategoryType(
+            Category category,
+            TransactionType transactionType) {
 
         if (category.getType() != transactionType) {
             throw new BusinessException("O tipo da transação deve corresponder ao tipo da categoria");
         }
     }
 
-    private TransactionResponseDTO toResponse(Transaction transaction) {
+    private TransactionResponseDTO toResponse(
+            Transaction transaction) {
 
         return new TransactionResponseDTO(
                 transaction.getId(),

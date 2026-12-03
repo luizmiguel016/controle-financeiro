@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.ifpr.backend.dto.TransactionCreationDTO;
@@ -32,9 +33,21 @@ public class WalletTransactionController {
     }
 
     @GetMapping
-    public ResponseEntity<List<TransactionResponseDTO>> list(@PathVariable Long walletId, @AuthenticationPrincipal User requester) {
+    public ResponseEntity<List<TransactionResponseDTO>> list(
+            @PathVariable Long walletId,
+            @RequestParam(required = false) String type,
+            @AuthenticationPrincipal User requester) {
 
-        Optional<List<TransactionResponseDTO>> response = transactionService.listByWallet(walletId, requester);
+        Optional<List<TransactionResponseDTO>> response;
+
+        if (type == null) {
+
+            response = transactionService.listByWallet(walletId, requester);
+
+        } else {
+
+            response = transactionService.listByWallet(walletId, type, requester);
+        }
 
         if (response.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -49,7 +62,12 @@ public class WalletTransactionController {
             @Valid @RequestBody TransactionCreationDTO request,
             @AuthenticationPrincipal User author) {
 
-        Optional<TransactionResponseDTO> response = transactionService.createInWallet(walletId, request, author);
+        Optional<TransactionResponseDTO> response =
+                transactionService.createInWallet(
+                        walletId,
+                        request,
+                        author
+                );
 
         if (response.isEmpty()) {
             return ResponseEntity.notFound().build();

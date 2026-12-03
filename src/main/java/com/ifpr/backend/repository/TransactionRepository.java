@@ -16,10 +16,9 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     List<Transaction> findByWallet_Id(Long walletId);
 
-    Optional<Transaction> findByIdAndWallet_Owner_Id(
-            Long id,
-            Long ownerId
-    );
+    List<Transaction> findByWallet_IdAndType(Long walletId, TransactionType type);
+
+    Optional<Transaction> findByIdAndWallet_Owner_Id(Long id, Long ownerId);
 
     @Query("""
             SELECT SUM(t.amount)
