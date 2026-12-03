@@ -1,0 +1,68 @@
+.register-form {
+  gap: 18px;
+  margin-top: 30px;
+}
+
+.register-form .form-field {
+  gap: 8px;
+}
+
+.register-form .login-button {
+  margin-top: 12px;
+}
+
+.password-hint {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.confirmation-error {
+  color: #bd3030;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.form-field input[aria-invalid="true"] {
+  border-color: #bd3030;
+}
+
+.form-field input[aria-invalid="true"]:focus-visible {
+  box-shadow: 0 0 0 3px rgba(189, 48, 48, 0.12);
+}
+
+.auth-switch {
+  margin-top: 28px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.auth-switch a {
+  color: var(--emerald);
+  font-weight: 650;
+  text-decoration: none;
+  text-underline-offset: 4px;
+}
+
+.auth-switch a:hover {
+  text-decoration: underline;
+}
+
+.auth-switch a:focus-visible {
+  outline: 2px solid var(--emerald);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
+@media (max-width: 480px) {
+  .register-form {
+    gap: 16px;
+    margin-top: 26px;
+  }
+
+  .auth-switch {
+    margin-top: 24px;
+  }
+}
