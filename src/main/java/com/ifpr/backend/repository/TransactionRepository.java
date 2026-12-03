@@ -5,6 +5,9 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -24,6 +27,26 @@ public interface TransactionRepository
     List<Transaction> findByWallet_IdAndTypeAndTransactionDateBetween(Long walletId, TransactionType type, LocalDate startDate, 
             LocalDate endDate
     );
+
+    Page<Transaction> findByWallet_Id(Long walletId, Pageable pageable);
+
+    Page<Transaction> findByWallet_IdAndType(Long walletId, TransactionType type, Pageable pageable);
+
+    Page<Transaction> findByWallet_IdAndTransactionDateBetween(
+            Long walletId,
+            LocalDate startDate,
+            LocalDate endDate,
+            Pageable pageable
+    );
+
+    Page<Transaction> findByWallet_IdAndTypeAndTransactionDateBetween(
+            Long walletId,
+            TransactionType type,
+            LocalDate startDate,
+            LocalDate endDate,
+            Pageable pageable
+    );
+
 
     Optional<Transaction> findByIdAndWallet_Owner_Id(Long id, Long ownerId);
 

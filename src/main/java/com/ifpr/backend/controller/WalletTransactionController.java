@@ -14,6 +14,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.ifpr.backend.dto.PagedTransactionsResponseDTO;
+
 import com.ifpr.backend.dto.TransactionCreationDTO;
 import com.ifpr.backend.dto.TransactionResponseDTO;
 import com.ifpr.backend.entity.User;
@@ -33,12 +35,40 @@ public class WalletTransactionController {
     }
 
     @GetMapping
-    public ResponseEntity<List<TransactionResponseDTO>> list(
+    public ResponseEntity<?> list(
             @PathVariable Long walletId,
             @RequestParam(required = false) String type,
             @RequestParam(required = false) String startDate,
             @RequestParam(required = false) String endDate,
+            @RequestParam(required = false) String page,
+            @RequestParam(required = false) String size,
+            @RequestParam(required = false) String sortBy,
+            @RequestParam(required = false) String direction,
             @AuthenticationPrincipal User requester) {
+
+        boolean paginationRequested = page != null || size != null || sortBy != null || direction != null;
+
+        if (paginationRequested) {
+
+            Optional<PagedTransactionsResponseDTO> pagedResponse =
+                    transactionService.listByWalletPage(
+                            walletId,
+                            type,
+                            startDate,
+                            endDate,
+                            page,
+                            size,
+                            sortBy,
+                            direction,
+                            requester
+                    );
+
+            if (pagedResponse.isEmpty()) {
+                return ResponseEntity.notFound().build();
+            }
+
+            return ResponseEntity.ok(pagedResponse.get());
+        }
 
         Optional<List<TransactionResponseDTO>> response;
 

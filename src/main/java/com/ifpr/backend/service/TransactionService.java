@@ -5,6 +5,14 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+
+import com.ifpr.backend.dto.PagedTransactionsResponseDTO;
 
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -27,6 +35,14 @@ import com.ifpr.backend.repository.WalletMemberRepository;
 
 @Service
 public class TransactionService {
+
+    private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
+            "id",
+            "transactionDate",
+            "amount",
+            "description",
+            "createdAt"
+    );
 
     private final TransactionRepository transactionRepository;
     private final CategoryRepository categoryRepository;
@@ -194,6 +210,188 @@ public class TransactionService {
                         .toList();
 
         return Optional.of(response);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<PagedTransactionsResponseDTO> listByWalletPage(
+            Long walletId,
+            String type,
+            String startDate,
+            String endDate,
+            String page,
+            String size,
+            String sortBy,
+            String direction,
+            User requester) {
+
+        boolean isMember =
+                walletMemberRepository.existsByWallet_IdAndUser_Id(
+                        walletId,
+                        requester.getId()
+                );
+
+        if (!isMember) {
+            return Optional.empty();
+        }
+
+        int pageNumber = parsePage(page);
+        int pageSize = parseSize(size);
+
+        String sortField = sortBy == null ? "transactionDate" : sortBy;
+
+        if (!ALLOWED_SORT_FIELDS.contains(sortField)) {
+            throw new BusinessException("Campo de ordenação inválido");
+        }
+
+        Sort.Direction sortDirection = parseDirection(direction);
+
+        Sort sort = Sort.by(sortDirection, sortField);
+
+        if (!sortField.equals("id")) {
+            sort = sort.and(Sort.by(Sort.Direction.DESC, "id"));
+        }
+
+        Pageable pageable = PageRequest.of(pageNumber, pageSize, sort);
+
+        TransactionType transactionType = null;
+
+        if (type != null) {
+            try {
+                transactionType = TransactionType.valueOf(type);
+            } catch (IllegalArgumentException exception) {
+                throw new BusinessException("Tipo de transação inválido: utilize INCOME ou EXPENSE");
+            }
+        }
+
+        if ((startDate == null) != (endDate == null)) {
+            throw new BusinessException("Informe startDate e endDate juntos");
+        }
+
+        LocalDate parsedStartDate = null;
+        LocalDate parsedEndDate = null;
+
+        if (startDate != null) {
+            try {
+                parsedStartDate = LocalDate.parse(startDate);
+                parsedEndDate = LocalDate.parse(endDate);
+            } catch (DateTimeParseException exception) {
+                throw new BusinessException("As datas devem estar no formato yyyy-MM-dd");
+            }
+
+            if (parsedStartDate.isAfter(parsedEndDate)) {
+                throw new BusinessException("A data inicial não pode ser posterior à data final");
+            }
+        }
+
+        Page<Transaction> transactions;
+
+        if (parsedStartDate == null) {
+
+            if (transactionType == null) {
+                transactions =
+                        transactionRepository.findByWallet_Id(
+                                walletId,
+                                pageable
+                        );
+            } else {
+                transactions =
+                        transactionRepository.findByWallet_IdAndType(
+                                walletId,
+                                transactionType,
+                                pageable
+                        );
+            }
+
+        } else {
+
+            if (transactionType == null) {
+                transactions =
+                        transactionRepository
+                                .findByWallet_IdAndTransactionDateBetween(
+                                        walletId,
+                                        parsedStartDate,
+                                        parsedEndDate,
+                                        pageable
+                                );
+            } else {
+                transactions =
+                        transactionRepository
+                                .findByWallet_IdAndTypeAndTransactionDateBetween(
+                                        walletId,
+                                        transactionType,
+                                        parsedStartDate,
+                                        parsedEndDate,
+                                        pageable
+                                );
+            }
+        }
+
+        Page<TransactionResponseDTO> result = transactions.map(this::toResponse);
+
+        PagedTransactionsResponseDTO response =
+                new PagedTransactionsResponseDTO(
+                        result.getContent(),
+                        result.getNumber(),
+                        result.getSize(),
+                        result.getTotalElements(),
+                        result.getTotalPages(),
+                        result.isLast()
+                );
+
+        return Optional.of(response);
+    }
+
+    private int parsePage(String page) {
+
+        if (page == null) {
+            return 0;
+        }
+
+        try {
+            int value = Integer.parseInt(page);
+
+            if (value < 0) {
+                throw new BusinessException("A página deve ser maior ou igual a zero");
+            }
+
+            return value;
+
+        } catch (NumberFormatException exception) {
+            throw new BusinessException("A página deve ser um número inteiro válido");
+        }
+    }
+
+    private int parseSize(String size) {
+
+        if (size == null) {
+            return 20;
+        }
+
+        try {
+            int value = Integer.parseInt(size);
+
+            if (value < 1 || value > 100) {
+                throw new BusinessException("O tamanho da página deve estar entre 1 e 100");
+            }
+
+            return value;
+
+        } catch (NumberFormatException exception) {
+            throw new BusinessException("O tamanho da página deve ser um número inteiro válido");
+        }
+    }
+
+    private Sort.Direction parseDirection(String direction) {
+
+        if (direction == null) {
+            return Sort.Direction.DESC;
+        }
+
+        if (!direction.equals("ASC") && !direction.equals("DESC")) {
+            throw new BusinessException("A direção deve ser ASC ou DESC");
+        }
+
+        return Sort.Direction.valueOf(direction);
     }
 
     @Transactional(readOnly = true)
