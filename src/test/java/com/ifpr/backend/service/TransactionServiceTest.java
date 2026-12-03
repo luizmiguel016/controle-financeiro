@@ -1,4 +1,3 @@
-
 package com.ifpr.backend.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -22,9 +21,12 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.access.AccessDeniedException;
 
 import com.ifpr.backend.dto.TransactionCreationDTO;
 import com.ifpr.backend.dto.TransactionResponseDTO;
@@ -34,10 +36,12 @@ import com.ifpr.backend.entity.Transaction;
 import com.ifpr.backend.entity.TransactionType;
 import com.ifpr.backend.entity.User;
 import com.ifpr.backend.entity.Wallet;
+import com.ifpr.backend.entity.WalletMember;
+import com.ifpr.backend.entity.WalletRole;
 import com.ifpr.backend.exception.BusinessException;
 import com.ifpr.backend.repository.CategoryRepository;
 import com.ifpr.backend.repository.TransactionRepository;
-import com.ifpr.backend.repository.WalletRepository;
+import com.ifpr.backend.repository.WalletMemberRepository;
 
 @ExtendWith(MockitoExtension.class)
 class TransactionServiceTest {
@@ -46,252 +50,213 @@ class TransactionServiceTest {
     private TransactionRepository transactionRepository;
 
     @Mock
-    private WalletRepository walletRepository;
+    private CategoryRepository categoryRepository;
 
     @Mock
-    private CategoryRepository categoryRepository;
+    private WalletMemberRepository walletMemberRepository;
 
     private TransactionService transactionService;
 
+    private User owner;
+    private User editor;
+    private User viewer;
+    private User outsider;
+
+    private Wallet wallet;
+    private Category ownerCategory;
+    private Category editorCategory;
+
+    private static final LocalDate TRANSACTION_DATE =
+            LocalDate.of(2026, 12, 2);
+
+    private static final LocalDateTime CREATED_AT =
+            LocalDateTime.of(2026, 12, 1, 10, 0);
+
     @BeforeEach
     void setUp() {
+
         transactionService = new TransactionService(
                 transactionRepository,
-                walletRepository,
-                categoryRepository
+                categoryRepository,
+                walletMemberRepository
+        );
+
+        owner = createUser(3L);
+        editor = createUser(4L);
+        viewer = createUser(5L);
+        outsider = createUser(6L);
+
+        wallet = createWallet(10L, owner);
+
+        ownerCategory = createCategory(
+                20L,
+                owner,
+                TransactionType.EXPENSE
+        );
+
+        editorCategory = createCategory(
+                30L,
+                editor,
+                TransactionType.EXPENSE
         );
     }
 
     @Test
-    void shouldCreateExpenseTransactionForAuthenticatedUser() {
+    void shouldCreateTransactionAsOwner() {
 
-        User author = new User();
-        author.setId(3L);
-
-        Wallet wallet = new Wallet();
-        wallet.setId(10L);
-        wallet.setOwner(author);
-
-        Category category = new Category();
-        category.setId(20L);
-        category.setUser(author);
-        category.setType(TransactionType.EXPENSE);
-
-        LocalDate date = LocalDate.of(2026, 11, 26);
-
-        TransactionCreationDTO dto = new TransactionCreationDTO(
-                "  Compra no supermercado  ",
-                new BigDecimal("189.90"),
-                TransactionType.EXPENSE,
-                date,
-                10L,
-                20L
-        );
-
-        when(walletRepository.findByIdAndOwner_Id(10L, 3L))
-                .thenReturn(Optional.of(wallet));
+        grantAccess(wallet, owner, WalletRole.OWNER);
 
         when(categoryRepository.findByIdAndUser_Id(20L, 3L))
-                .thenReturn(Optional.of(category));
+                .thenReturn(Optional.of(ownerCategory));
 
         when(transactionRepository.save(any(Transaction.class)))
                 .thenAnswer(invocation -> {
-
-                    Transaction transaction = invocation.getArgument(0);
-                    transaction.setId(100L);
-
-                    return transaction;
+                    Transaction saved = invocation.getArgument(0);
+                    saved.setId(100L);
+                    return saved;
                 });
 
         Optional<TransactionResponseDTO> response =
-                transactionService.create(dto, author);
+                transactionService.create(
+                        creationRequest(20L),
+                        owner
+                );
 
         assertTrue(response.isPresent());
         assertEquals(100L, response.get().id());
-        assertEquals(
-                "Compra no supermercado",
-                response.get().description()
-        );
-        assertEquals(
-                new BigDecimal("189.90"),
-                response.get().amount()
-        );
-        assertEquals(TransactionType.EXPENSE, response.get().type());
-        assertEquals(date, response.get().transactionDate());
-        assertEquals(10L, response.get().walletId());
-        assertEquals(20L, response.get().categoryId());
+        assertEquals("Supermercado", response.get().description());
+        assertEquals(new BigDecimal("189.90"), response.get().amount());
         assertEquals(3L, response.get().createdById());
         assertNotNull(response.get().createdAt());
 
-        ArgumentCaptor<Transaction> transactionCaptor =
+        ArgumentCaptor<Transaction> captor =
                 ArgumentCaptor.forClass(Transaction.class);
 
-        verify(transactionRepository).save(transactionCaptor.capture());
+        verify(transactionRepository).save(captor.capture());
 
-        Transaction savedTransaction = transactionCaptor.getValue();
+        Transaction savedTransaction = captor.getValue();
 
         assertSame(wallet, savedTransaction.getWallet());
-        assertSame(category, savedTransaction.getCategory());
-        assertSame(author, savedTransaction.getCreatedBy());
-
-        verify(walletRepository).findByIdAndOwner_Id(10L, 3L);
-        verify(categoryRepository).findByIdAndUser_Id(20L, 3L);
+        assertSame(ownerCategory, savedTransaction.getCategory());
+        assertSame(owner, savedTransaction.getCreatedBy());
     }
 
     @Test
-    void shouldCreateIncomeTransaction() {
+    void shouldCreateTransactionAsEditorUsingOwnCategory() {
 
-        User author = new User();
-        author.setId(3L);
+        grantAccess(wallet, editor, WalletRole.EDITOR);
 
-        Wallet wallet = new Wallet();
-        wallet.setId(10L);
-        wallet.setOwner(author);
-
-        Category category = new Category();
-        category.setId(21L);
-        category.setUser(author);
-        category.setType(TransactionType.INCOME);
-
-        TransactionCreationDTO dto = new TransactionCreationDTO(
-                "Salário",
-                new BigDecimal("3500.00"),
-                TransactionType.INCOME,
-                LocalDate.of(2026, 11, 26),
-                10L,
-                21L
-        );
-
-        when(walletRepository.findByIdAndOwner_Id(10L, 3L))
-                .thenReturn(Optional.of(wallet));
-
-        when(categoryRepository.findByIdAndUser_Id(21L, 3L))
-                .thenReturn(Optional.of(category));
+        when(categoryRepository.findByIdAndUser_Id(30L, 4L))
+                .thenReturn(Optional.of(editorCategory));
 
         when(transactionRepository.save(any(Transaction.class)))
                 .thenAnswer(invocation -> {
-
-                    Transaction transaction = invocation.getArgument(0);
-                    transaction.setId(101L);
-
-                    return transaction;
+                    Transaction saved = invocation.getArgument(0);
+                    saved.setId(101L);
+                    return saved;
                 });
 
         Optional<TransactionResponseDTO> response =
-                transactionService.create(dto, author);
+                transactionService.create(
+                        creationRequest(30L),
+                        editor
+                );
 
         assertTrue(response.isPresent());
         assertEquals(101L, response.get().id());
-        assertEquals("Salário", response.get().description());
+        assertEquals(10L, response.get().walletId());
+        assertEquals(30L, response.get().categoryId());
+        assertEquals(4L, response.get().createdById());
+
+        verify(categoryRepository)
+                .findByIdAndUser_Id(30L, 4L);
+    }
+
+    @Test
+    void shouldRejectCreationByViewer() {
+
+        grantAccess(wallet, viewer, WalletRole.VIEWER);
+
+        AccessDeniedException exception = assertThrows(
+                AccessDeniedException.class,
+                () -> transactionService.create(
+                        creationRequest(20L),
+                        viewer
+                )
+        );
+
         assertEquals(
-                new BigDecimal("3500.00"),
-                response.get().amount()
+                "Somente proprietário ou editor podem modificar transações",
+                exception.getMessage()
         );
-        assertEquals(TransactionType.INCOME, response.get().type());
-        assertEquals(3L, response.get().createdById());
 
-        verify(walletRepository).findByIdAndOwner_Id(10L, 3L);
-        verify(categoryRepository).findByIdAndUser_Id(21L, 3L);
-        verify(transactionRepository).save(any(Transaction.class));
+        verifyNoInteractions(
+                categoryRepository,
+                transactionRepository
+        );
     }
 
     @Test
-    void shouldNotCreateTransactionInAnotherUsersWallet() {
+    void shouldNotCreateTransactionForOutsider() {
 
-        User author = new User();
-        author.setId(4L);
-
-        TransactionCreationDTO dto = new TransactionCreationDTO(
-                "Compra não autorizada",
-                new BigDecimal("50.00"),
-                TransactionType.EXPENSE,
-                LocalDate.of(2026, 11, 26),
-                10L,
-                20L
-        );
-
-        when(walletRepository.findByIdAndOwner_Id(10L, 4L))
-                .thenReturn(Optional.empty());
+        when(walletMemberRepository.findByWallet_IdAndUser_Id(
+                10L, 6L
+        )).thenReturn(Optional.empty());
 
         Optional<TransactionResponseDTO> response =
-                transactionService.create(dto, author);
+                transactionService.create(
+                        creationRequest(20L),
+                        outsider
+                );
 
         assertTrue(response.isEmpty());
 
-        verify(walletRepository).findByIdAndOwner_Id(10L, 4L);
-
-        verifyNoInteractions(categoryRepository, transactionRepository);
+        verifyNoInteractions(
+                categoryRepository,
+                transactionRepository
+        );
     }
 
     @Test
-    void shouldNotCreateTransactionWithAnotherUsersCategory() {
+    void shouldNotCreateUsingAnotherUsersCategory() {
 
-        User author = new User();
-        author.setId(3L);
+        grantAccess(wallet, editor, WalletRole.EDITOR);
 
-        Wallet wallet = new Wallet();
-        wallet.setId(10L);
-        wallet.setOwner(author);
-
-        TransactionCreationDTO dto = new TransactionCreationDTO(
-                "Compra com categoria não autorizada",
-                new BigDecimal("80.00"),
-                TransactionType.EXPENSE,
-                LocalDate.of(2026, 11, 26),
-                10L,
-                30L
-        );
-
-        when(walletRepository.findByIdAndOwner_Id(10L, 3L))
-                .thenReturn(Optional.of(wallet));
-
-        when(categoryRepository.findByIdAndUser_Id(30L, 3L))
+        when(categoryRepository.findByIdAndUser_Id(20L, 4L))
                 .thenReturn(Optional.empty());
 
         Optional<TransactionResponseDTO> response =
-                transactionService.create(dto, author);
+                transactionService.create(
+                        creationRequest(20L),
+                        editor
+                );
 
         assertTrue(response.isEmpty());
 
-        verify(walletRepository).findByIdAndOwner_Id(10L, 3L);
-        verify(categoryRepository).findByIdAndUser_Id(30L, 3L);
-
-        verifyNoInteractions(transactionRepository);
+        verify(transactionRepository, never())
+                .save(any(Transaction.class));
     }
 
     @Test
-    void shouldRejectTransactionWithIncompatibleCategoryType() {
+    void shouldRejectIncompatibleCategoryOnCreation() {
 
-        User author = new User();
-        author.setId(3L);
+        grantAccess(wallet, owner, WalletRole.OWNER);
 
-        Wallet wallet = new Wallet();
-        wallet.setId(10L);
-        wallet.setOwner(author);
-
-        Category category = new Category();
-        category.setId(20L);
-        category.setUser(author);
-        category.setType(TransactionType.INCOME);
-
-        TransactionCreationDTO dto = new TransactionCreationDTO(
-                "Compra no supermercado",
-                new BigDecimal("189.90"),
-                TransactionType.EXPENSE,
-                LocalDate.of(2026, 11, 26),
-                10L,
-                20L
+        Category incomeCategory = createCategory(
+                21L,
+                owner,
+                TransactionType.INCOME
         );
 
-        when(walletRepository.findByIdAndOwner_Id(10L, 3L))
-                .thenReturn(Optional.of(wallet));
-
-        when(categoryRepository.findByIdAndUser_Id(20L, 3L))
-                .thenReturn(Optional.of(category));
+        when(categoryRepository.findByIdAndUser_Id(21L, 3L))
+                .thenReturn(Optional.of(incomeCategory));
 
         BusinessException exception = assertThrows(
                 BusinessException.class,
-                () -> transactionService.create(dto, author)
+                () -> transactionService.create(
+                        creationRequest(21L),
+                        owner
+                )
         );
 
         assertEquals(
@@ -299,488 +264,395 @@ class TransactionServiceTest {
                 exception.getMessage()
         );
 
-        verify(walletRepository).findByIdAndOwner_Id(10L, 3L);
-        verify(categoryRepository).findByIdAndUser_Id(20L, 3L);
-
         verifyNoInteractions(transactionRepository);
     }
 
-    @Test
-    void shouldListTransactionsFromOwnedWallet() {
+    @ParameterizedTest
+    @EnumSource(WalletRole.class)
+    void shouldListTransactionsForAllMemberRoles(WalletRole role) {
 
-        User owner = new User();
-        owner.setId(3L);
+        User requester = userForRole(role);
 
-        Wallet wallet = new Wallet();
-        wallet.setId(10L);
-        wallet.setOwner(owner);
+        grantAccess(wallet, requester, role);
 
-        Category expenseCategory = new Category();
-        expenseCategory.setId(20L);
-        expenseCategory.setType(TransactionType.EXPENSE);
-
-        Category incomeCategory = new Category();
-        incomeCategory.setId(21L);
-        incomeCategory.setType(TransactionType.INCOME);
-
-        Transaction expense = new Transaction();
-        expense.setId(100L);
-        expense.setDescription("Supermercado");
-        expense.setAmount(new BigDecimal("189.90"));
-        expense.setType(TransactionType.EXPENSE);
-        expense.setTransactionDate(LocalDate.of(2026, 11, 25));
-        expense.setWallet(wallet);
-        expense.setCategory(expenseCategory);
-        expense.setCreatedBy(owner);
-        expense.setCreatedAt(LocalDateTime.of(2026, 11, 25, 12, 0));
-
-        Transaction income = new Transaction();
-        income.setId(101L);
-        income.setDescription("Salário");
-        income.setAmount(new BigDecimal("3500.00"));
-        income.setType(TransactionType.INCOME);
-        income.setTransactionDate(LocalDate.of(2026, 11, 26));
-        income.setWallet(wallet);
-        income.setCategory(incomeCategory);
-        income.setCreatedBy(owner);
-        income.setCreatedAt(LocalDateTime.of(2026, 11, 26, 9, 0));
-
-        when(walletRepository.findByIdAndOwner_Id(10L, 3L))
-                .thenReturn(Optional.of(wallet));
+        Transaction transaction = existingTransaction();
 
         when(transactionRepository.findByWallet_Id(10L))
-                .thenReturn(List.of(expense, income));
+                .thenReturn(List.of(transaction));
 
         Optional<List<TransactionResponseDTO>> response =
-                transactionService.listOwnedByWallet(10L, owner);
+                transactionService.listByWallet(
+                        10L,
+                        requester
+                );
 
         assertTrue(response.isPresent());
-        assertEquals(2, response.get().size());
+        assertEquals(1, response.get().size());
 
-        TransactionResponseDTO first = response.get().get(0);
+        TransactionResponseDTO result = response.get().get(0);
 
-        assertEquals(100L, first.id());
-        assertEquals("Supermercado", first.description());
-        assertEquals(new BigDecimal("189.90"), first.amount());
-        assertEquals(TransactionType.EXPENSE, first.type());
-        assertEquals(10L, first.walletId());
-        assertEquals(20L, first.categoryId());
-        assertEquals(3L, first.createdById());
-
-        TransactionResponseDTO second = response.get().get(1);
-
-        assertEquals(101L, second.id());
-        assertEquals("Salário", second.description());
-        assertEquals(new BigDecimal("3500.00"), second.amount());
-        assertEquals(TransactionType.INCOME, second.type());
-        assertEquals(10L, second.walletId());
-        assertEquals(21L, second.categoryId());
-
-        verify(walletRepository).findByIdAndOwner_Id(10L, 3L);
-        verify(transactionRepository).findByWallet_Id(10L);
+        assertEquals(100L, result.id());
+        assertEquals(10L, result.walletId());
+        assertEquals(3L, result.createdById());
     }
 
     @Test
-    void shouldReturnEmptyListWhenOwnedWalletHasNoTransactions() {
+    void shouldReturnEmptyListForWalletWithoutTransactions() {
 
-        User owner = new User();
-        owner.setId(3L);
-
-        Wallet wallet = new Wallet();
-        wallet.setId(10L);
-        wallet.setOwner(owner);
-
-        when(walletRepository.findByIdAndOwner_Id(10L, 3L))
-                .thenReturn(Optional.of(wallet));
+        grantAccess(wallet, viewer, WalletRole.VIEWER);
 
         when(transactionRepository.findByWallet_Id(10L))
                 .thenReturn(List.of());
 
         Optional<List<TransactionResponseDTO>> response =
-                transactionService.listOwnedByWallet(10L, owner);
+                transactionService.listByWallet(
+                        10L,
+                        viewer
+                );
 
         assertTrue(response.isPresent());
         assertTrue(response.get().isEmpty());
-
-        verify(walletRepository).findByIdAndOwner_Id(10L, 3L);
-        verify(transactionRepository).findByWallet_Id(10L);
     }
 
     @Test
-    void shouldNotListTransactionsFromAnotherUsersWallet() {
+    void shouldNotListTransactionsForOutsider() {
 
-        User owner = new User();
-        owner.setId(4L);
-
-        when(walletRepository.findByIdAndOwner_Id(10L, 4L))
-                .thenReturn(Optional.empty());
+        when(walletMemberRepository.findByWallet_IdAndUser_Id(
+                10L, 6L
+        )).thenReturn(Optional.empty());
 
         Optional<List<TransactionResponseDTO>> response =
-                transactionService.listOwnedByWallet(10L, owner);
+                transactionService.listByWallet(
+                        10L,
+                        outsider
+                );
 
         assertTrue(response.isEmpty());
 
-        verify(walletRepository).findByIdAndOwner_Id(10L, 4L);
-
-        verifyNoInteractions(transactionRepository, categoryRepository);
+        verifyNoInteractions(transactionRepository);
     }
 
-    @Test
-    void shouldFindTransactionFromOwnedWallet() {
+    @ParameterizedTest
+    @EnumSource(WalletRole.class)
+    void shouldFindTransactionForAllMemberRoles(WalletRole role) {
 
-        User owner = new User();
-        owner.setId(3L);
+        User requester = userForRole(role);
 
-        Wallet wallet = new Wallet();
-        wallet.setId(10L);
-        wallet.setOwner(owner);
+        when(transactionRepository.findById(100L))
+                .thenReturn(Optional.of(existingTransaction()));
 
-        Category category = new Category();
-        category.setId(20L);
-        category.setType(TransactionType.EXPENSE);
-
-        LocalDate transactionDate =
-                LocalDate.of(2026, 11, 26);
-
-        LocalDateTime createdAt =
-                LocalDateTime.of(2026, 11, 26, 15, 30);
-
-        Transaction transaction = new Transaction();
-        transaction.setId(100L);
-        transaction.setDescription("Supermercado");
-        transaction.setAmount(new BigDecimal("189.90"));
-        transaction.setType(TransactionType.EXPENSE);
-        transaction.setTransactionDate(transactionDate);
-        transaction.setWallet(wallet);
-        transaction.setCategory(category);
-        transaction.setCreatedBy(owner);
-        transaction.setCreatedAt(createdAt);
-
-        when(transactionRepository.findByIdAndWallet_Owner_Id(100L, 3L))
-                .thenReturn(Optional.of(transaction));
+        when(walletMemberRepository.existsByWallet_IdAndUser_Id(
+                10L,
+                requester.getId()
+        )).thenReturn(true);
 
         Optional<TransactionResponseDTO> response =
-                transactionService.findOwnedById(100L, owner);
+                transactionService.findById(
+                        100L,
+                        requester
+                );
 
         assertTrue(response.isPresent());
-
-        TransactionResponseDTO result = response.get();
-
-        assertEquals(100L, result.id());
-        assertEquals("Supermercado", result.description());
-        assertEquals(new BigDecimal("189.90"), result.amount());
-        assertEquals(TransactionType.EXPENSE, result.type());
-        assertEquals(transactionDate, result.transactionDate());
-        assertEquals(10L, result.walletId());
-        assertEquals(20L, result.categoryId());
-        assertEquals(3L, result.createdById());
-        assertEquals(createdAt, result.createdAt());
-
-        verify(transactionRepository)
-                .findByIdAndWallet_Owner_Id(100L, 3L);
-
-        verifyNoInteractions(walletRepository, categoryRepository);
+        assertEquals(100L, response.get().id());
+        assertEquals(10L, response.get().walletId());
+        assertEquals(20L, response.get().categoryId());
     }
 
     @Test
-    void shouldNotFindTransactionFromAnotherUsersWallet() {
+    void shouldNotExposeTransactionToOutsider() {
 
-        User owner = new User();
-        owner.setId(4L);
+        when(transactionRepository.findById(100L))
+                .thenReturn(Optional.of(existingTransaction()));
 
-        when(transactionRepository.findByIdAndWallet_Owner_Id(100L, 4L))
+        when(walletMemberRepository.existsByWallet_IdAndUser_Id(
+                10L, 6L
+        )).thenReturn(false);
+
+        Optional<TransactionResponseDTO> response =
+                transactionService.findById(
+                        100L,
+                        outsider
+                );
+
+        assertTrue(response.isEmpty());
+    }
+
+    @Test
+    void shouldReturnEmptyForUnknownTransaction() {
+
+        when(transactionRepository.findById(999L))
                 .thenReturn(Optional.empty());
 
         Optional<TransactionResponseDTO> response =
-                transactionService.findOwnedById(100L, owner);
+                transactionService.findById(
+                        999L,
+                        owner
+                );
 
         assertTrue(response.isEmpty());
 
-        verify(transactionRepository)
-                .findByIdAndWallet_Owner_Id(100L, 4L);
-
-        verifyNoInteractions(walletRepository, categoryRepository);
+        verifyNoInteractions(walletMemberRepository);
     }
 
-    @Test
-    void shouldNotFindNonexistentTransaction() {
+    @ParameterizedTest
+    @EnumSource(
+            value = WalletRole.class,
+            names = {"OWNER", "EDITOR"}
+    )
+    void shouldUpdateAsOwnerOrEditorPreservingAuditFields(
+            WalletRole role) {
 
-        User owner = new User();
-        owner.setId(3L);
+        User requester = userForRole(role);
 
-        when(transactionRepository.findByIdAndWallet_Owner_Id(999L, 3L))
-                .thenReturn(Optional.empty());
+        Category category =
+                role == WalletRole.OWNER
+                        ? ownerCategory
+                        : editorCategory;
 
-        Optional<TransactionResponseDTO> response =
-                transactionService.findOwnedById(999L, owner);
+        Transaction transaction = existingTransaction();
 
-        assertTrue(response.isEmpty());
-
-        verify(transactionRepository)
-                .findByIdAndWallet_Owner_Id(999L, 3L);
-
-        verifyNoInteractions(walletRepository, categoryRepository);
-    }
-
-    @Test
-    void shouldUpdateOwnedTransactionAndPreserveAuditFields() {
-
-        User owner = new User();
-        owner.setId(3L);
-
-        User originalAuthor = new User();
-        originalAuthor.setId(5L);
-
-        Wallet originalWallet = new Wallet();
-        originalWallet.setId(10L);
-        originalWallet.setOwner(owner);
-
-        Wallet destinationWallet = new Wallet();
-        destinationWallet.setId(11L);
-        destinationWallet.setOwner(owner);
-
-        Category originalCategory = new Category();
-        originalCategory.setId(20L);
-        originalCategory.setType(TransactionType.EXPENSE);
-
-        Category newCategory = new Category();
-        newCategory.setId(21L);
-        newCategory.setUser(owner);
-        newCategory.setType(TransactionType.INCOME);
-
-        LocalDateTime originalCreatedAt =
-                LocalDateTime.of(2026, 11, 20, 10, 30);
-
-        Transaction transaction = new Transaction();
-        transaction.setId(100L);
-        transaction.setDescription("Supermercado");
-        transaction.setAmount(new BigDecimal("189.90"));
-        transaction.setType(TransactionType.EXPENSE);
-        transaction.setTransactionDate(LocalDate.of(2026, 11, 20));
-        transaction.setWallet(originalWallet);
-        transaction.setCategory(originalCategory);
-        transaction.setCreatedBy(originalAuthor);
-        transaction.setCreatedAt(originalCreatedAt);
-
-        LocalDate newDate = LocalDate.of(2026, 11, 26);
-
-        TransactionUpdateDTO dto = new TransactionUpdateDTO(
-                "  Reembolso  ",
-                new BigDecimal("120.00"),
-                TransactionType.INCOME,
-                newDate,
-                11L,
-                21L
-        );
-
-        when(transactionRepository.findByIdAndWallet_Owner_Id(100L, 3L))
+        when(transactionRepository.findById(100L))
                 .thenReturn(Optional.of(transaction));
 
-        when(walletRepository.findByIdAndOwner_Id(11L, 3L))
-                .thenReturn(Optional.of(destinationWallet));
+        grantAccess(wallet, requester, role);
 
-        when(categoryRepository.findByIdAndUser_Id(21L, 3L))
-                .thenReturn(Optional.of(newCategory));
+        when(categoryRepository.findByIdAndUser_Id(
+                category.getId(),
+                requester.getId()
+        )).thenReturn(Optional.of(category));
 
         when(transactionRepository.save(transaction))
                 .thenReturn(transaction);
 
         Optional<TransactionResponseDTO> response =
-                transactionService.updateOwned(100L, dto, owner);
+                transactionService.update(
+                        100L,
+                        updateRequest(
+                                10L,
+                                category.getId()
+                        ),
+                        requester
+                );
 
         assertTrue(response.isPresent());
+        assertEquals("Compra atualizada", response.get().description());
+        assertEquals(new BigDecimal("120.00"), response.get().amount());
+        assertEquals(3L, response.get().createdById());
+        assertEquals(CREATED_AT, response.get().createdAt());
+        assertEquals(category.getId(), response.get().categoryId());
 
-        TransactionResponseDTO result = response.get();
+        assertSame(owner, transaction.getCreatedBy());
+        assertEquals(CREATED_AT, transaction.getCreatedAt());
 
-        assertEquals(100L, result.id());
-        assertEquals("Reembolso", result.description());
-        assertEquals(new BigDecimal("120.00"), result.amount());
-        assertEquals(TransactionType.INCOME, result.type());
-        assertEquals(newDate, result.transactionDate());
-        assertEquals(11L, result.walletId());
-        assertEquals(21L, result.categoryId());
-        assertEquals(5L, result.createdById());
-        assertEquals(originalCreatedAt, result.createdAt());
-
-        assertSame(destinationWallet, transaction.getWallet());
-        assertSame(newCategory, transaction.getCategory());
-        assertSame(originalAuthor, transaction.getCreatedBy());
-        assertEquals(originalCreatedAt, transaction.getCreatedAt());
-
-        verify(transactionRepository)
-                .findByIdAndWallet_Owner_Id(100L, 3L);
-        verify(walletRepository).findByIdAndOwner_Id(11L, 3L);
-        verify(categoryRepository).findByIdAndUser_Id(21L, 3L);
         verify(transactionRepository).save(transaction);
     }
 
     @Test
-    void shouldNotUpdateTransactionFromAnotherUsersWallet() {
+    void shouldMoveTransactionBetweenEditableWallets() {
 
-        User owner = new User();
-        owner.setId(4L);
+        Wallet destinationWallet = createWallet(11L, outsider);
+        Transaction transaction = existingTransaction();
 
-        TransactionUpdateDTO dto = new TransactionUpdateDTO(
-                "Alteração não autorizada",
-                new BigDecimal("120.00"),
-                TransactionType.EXPENSE,
-                LocalDate.of(2026, 11, 26),
-                10L,
-                20L
+        when(transactionRepository.findById(100L))
+                .thenReturn(Optional.of(transaction));
+
+        grantAccess(wallet, editor, WalletRole.EDITOR);
+
+        grantAccess(
+                destinationWallet,
+                editor,
+                WalletRole.EDITOR
         );
 
-        when(transactionRepository.findByIdAndWallet_Owner_Id(100L, 4L))
-                .thenReturn(Optional.empty());
+        when(categoryRepository.findByIdAndUser_Id(30L, 4L))
+                .thenReturn(Optional.of(editorCategory));
+
+        when(transactionRepository.save(transaction))
+                .thenReturn(transaction);
 
         Optional<TransactionResponseDTO> response =
-                transactionService.updateOwned(100L, dto, owner);
+                transactionService.update(
+                        100L,
+                        updateRequest(11L, 30L),
+                        editor
+                );
 
-        assertTrue(response.isEmpty());
+        assertTrue(response.isPresent());
+        assertEquals(11L, response.get().walletId());
+        assertEquals(3L, response.get().createdById());
+        assertEquals(CREATED_AT, response.get().createdAt());
 
-        verify(transactionRepository)
-                .findByIdAndWallet_Owner_Id(100L, 4L);
-
-        verifyNoInteractions(walletRepository, categoryRepository);
-        verify(transactionRepository, never())
-                .save(any(Transaction.class));
+        assertSame(destinationWallet, transaction.getWallet());
     }
 
     @Test
-    void shouldNotUpdateTransactionToAnotherUsersWallet() {
+    void shouldRejectMovingToWalletWithoutMembership() {
 
-        User owner = new User();
-        owner.setId(3L);
+        Transaction transaction = existingTransaction();
 
-        Wallet originalWallet = new Wallet();
-        originalWallet.setId(10L);
-        originalWallet.setOwner(owner);
-
-        Transaction transaction = new Transaction();
-        transaction.setId(100L);
-        transaction.setDescription("Supermercado");
-        transaction.setWallet(originalWallet);
-
-        TransactionUpdateDTO dto = new TransactionUpdateDTO(
-                "Movimentação indevida",
-                new BigDecimal("120.00"),
-                TransactionType.EXPENSE,
-                LocalDate.of(2026, 11, 26),
-                30L,
-                20L
-        );
-
-        when(transactionRepository.findByIdAndWallet_Owner_Id(100L, 3L))
+        when(transactionRepository.findById(100L))
                 .thenReturn(Optional.of(transaction));
 
-        when(walletRepository.findByIdAndOwner_Id(30L, 3L))
-                .thenReturn(Optional.empty());
+        grantAccess(wallet, editor, WalletRole.EDITOR);
+
+        when(walletMemberRepository.findByWallet_IdAndUser_Id(
+                11L, 4L
+        )).thenReturn(Optional.empty());
 
         Optional<TransactionResponseDTO> response =
-                transactionService.updateOwned(100L, dto, owner);
+                transactionService.update(
+                        100L,
+                        updateRequest(11L, 30L),
+                        editor
+                );
 
         assertTrue(response.isEmpty());
+        assertSame(wallet, transaction.getWallet());
 
-        assertEquals("Supermercado", transaction.getDescription());
-        assertSame(originalWallet, transaction.getWallet());
-
-        verify(transactionRepository)
-                .findByIdAndWallet_Owner_Id(100L, 3L);
-        verify(walletRepository).findByIdAndOwner_Id(30L, 3L);
+        verify(transactionRepository, never())
+                .save(any(Transaction.class));
 
         verifyNoInteractions(categoryRepository);
-        verify(transactionRepository, never())
-                .save(any(Transaction.class));
     }
 
     @Test
-    void shouldNotUpdateTransactionWithAnotherUsersCategory() {
+    void shouldRejectMovingToViewerOnlyWallet() {
 
-        User owner = new User();
-        owner.setId(3L);
+        Wallet destinationWallet = createWallet(11L, outsider);
+        Transaction transaction = existingTransaction();
 
-        Wallet wallet = new Wallet();
-        wallet.setId(10L);
-        wallet.setOwner(owner);
-
-        Transaction transaction = new Transaction();
-        transaction.setId(100L);
-        transaction.setDescription("Supermercado");
-        transaction.setWallet(wallet);
-
-        TransactionUpdateDTO dto = new TransactionUpdateDTO(
-                "Alteração com categoria alheia",
-                new BigDecimal("120.00"),
-                TransactionType.EXPENSE,
-                LocalDate.of(2026, 11, 26),
-                10L,
-                30L
-        );
-
-        when(transactionRepository.findByIdAndWallet_Owner_Id(100L, 3L))
+        when(transactionRepository.findById(100L))
                 .thenReturn(Optional.of(transaction));
 
-        when(walletRepository.findByIdAndOwner_Id(10L, 3L))
-                .thenReturn(Optional.of(wallet));
+        grantAccess(wallet, editor, WalletRole.EDITOR);
 
-        when(categoryRepository.findByIdAndUser_Id(30L, 3L))
+        grantAccess(
+                destinationWallet,
+                editor,
+                WalletRole.VIEWER
+        );
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> transactionService.update(
+                        100L,
+                        updateRequest(11L, 30L),
+                        editor
+                )
+        );
+
+        assertSame(wallet, transaction.getWallet());
+
+        verify(transactionRepository, never())
+                .save(any(Transaction.class));
+
+        verifyNoInteractions(categoryRepository);
+    }
+
+    @Test
+    void shouldNotUpdateTransactionFromInaccessibleWallet() {
+
+        Transaction transaction = existingTransaction();
+
+        when(transactionRepository.findById(100L))
+                .thenReturn(Optional.of(transaction));
+
+        when(walletMemberRepository.findByWallet_IdAndUser_Id(
+                10L, 6L
+        )).thenReturn(Optional.empty());
+
+        Optional<TransactionResponseDTO> response =
+                transactionService.update(
+                        100L,
+                        updateRequest(10L, 20L),
+                        outsider
+                );
+
+        assertTrue(response.isEmpty());
+        assertEquals("Compra original", transaction.getDescription());
+
+        verify(transactionRepository, never())
+                .save(any(Transaction.class));
+
+        verifyNoInteractions(categoryRepository);
+    }
+
+    @Test
+    void shouldRejectUpdateByViewer() {
+
+        when(transactionRepository.findById(100L))
+                .thenReturn(Optional.of(existingTransaction()));
+
+        grantAccess(wallet, viewer, WalletRole.VIEWER);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> transactionService.update(
+                        100L,
+                        updateRequest(10L, 20L),
+                        viewer
+                )
+        );
+
+        verify(transactionRepository, never())
+                .save(any(Transaction.class));
+
+        verifyNoInteractions(categoryRepository);
+    }
+
+    @Test
+    void shouldRejectCategoryBelongingToAnotherUserOnUpdate() {
+
+        Transaction transaction = existingTransaction();
+
+        when(transactionRepository.findById(100L))
+                .thenReturn(Optional.of(transaction));
+
+        grantAccess(wallet, editor, WalletRole.EDITOR);
+
+        when(categoryRepository.findByIdAndUser_Id(20L, 4L))
                 .thenReturn(Optional.empty());
 
         Optional<TransactionResponseDTO> response =
-                transactionService.updateOwned(100L, dto, owner);
+                transactionService.update(
+                        100L,
+                        updateRequest(10L, 20L),
+                        editor
+                );
 
         assertTrue(response.isEmpty());
-        assertEquals("Supermercado", transaction.getDescription());
-
-        verify(transactionRepository)
-                .findByIdAndWallet_Owner_Id(100L, 3L);
-        verify(walletRepository).findByIdAndOwner_Id(10L, 3L);
-        verify(categoryRepository).findByIdAndUser_Id(30L, 3L);
+        assertEquals("Compra original", transaction.getDescription());
 
         verify(transactionRepository, never())
                 .save(any(Transaction.class));
     }
 
     @Test
-    void shouldRejectUpdateWithIncompatibleCategoryType() {
+    void shouldRejectIncompatibleCategoryTypeOnUpdate() {
 
-        User owner = new User();
-        owner.setId(3L);
+        Transaction transaction = existingTransaction();
 
-        Wallet wallet = new Wallet();
-        wallet.setId(10L);
-        wallet.setOwner(owner);
-
-        Category category = new Category();
-        category.setId(21L);
-        category.setUser(owner);
-        category.setType(TransactionType.INCOME);
-
-        Transaction transaction = new Transaction();
-        transaction.setId(100L);
-        transaction.setDescription("Supermercado");
-        transaction.setWallet(wallet);
-
-        TransactionUpdateDTO dto = new TransactionUpdateDTO(
-                "Compra alterada",
-                new BigDecimal("120.00"),
-                TransactionType.EXPENSE,
-                LocalDate.of(2026, 11, 26),
-                10L,
-                21L
+        Category incomeCategory = createCategory(
+                31L,
+                editor,
+                TransactionType.INCOME
         );
 
-        when(transactionRepository.findByIdAndWallet_Owner_Id(100L, 3L))
+        when(transactionRepository.findById(100L))
                 .thenReturn(Optional.of(transaction));
 
-        when(walletRepository.findByIdAndOwner_Id(10L, 3L))
-                .thenReturn(Optional.of(wallet));
+        grantAccess(wallet, editor, WalletRole.EDITOR);
 
-        when(categoryRepository.findByIdAndUser_Id(21L, 3L))
-                .thenReturn(Optional.of(category));
+        when(categoryRepository.findByIdAndUser_Id(31L, 4L))
+                .thenReturn(Optional.of(incomeCategory));
 
         BusinessException exception = assertThrows(
                 BusinessException.class,
-                () -> transactionService.updateOwned(100L, dto, owner)
+                () -> transactionService.update(
+                        100L,
+                        updateRequest(10L, 31L),
+                        editor
+                )
         );
 
         assertEquals(
@@ -788,67 +660,217 @@ class TransactionServiceTest {
                 exception.getMessage()
         );
 
-        assertEquals("Supermercado", transaction.getDescription());
-        assertSame(wallet, transaction.getWallet());
-
-        verify(transactionRepository)
-                .findByIdAndWallet_Owner_Id(100L, 3L);
-        verify(walletRepository).findByIdAndOwner_Id(10L, 3L);
-        verify(categoryRepository).findByIdAndUser_Id(21L, 3L);
+        assertEquals("Compra original", transaction.getDescription());
 
         verify(transactionRepository, never())
                 .save(any(Transaction.class));
     }
 
-    @Test
-    void shouldDeleteTransactionFromOwnedWallet() {
+    @ParameterizedTest
+    @EnumSource(
+            value = WalletRole.class,
+            names = {"OWNER", "EDITOR"}
+    )
+    void shouldDeleteTransactionAsOwnerOrEditor(WalletRole role) {
 
-        User owner = new User();
-        owner.setId(3L);
+        User requester = userForRole(role);
+        Transaction transaction = existingTransaction();
 
-        Wallet wallet = new Wallet();
-        wallet.setId(10L);
-        wallet.setOwner(owner);
-
-        Transaction transaction = new Transaction();
-        transaction.setId(100L);
-        transaction.setWallet(wallet);
-
-        when(transactionRepository.findByIdAndWallet_Owner_Id(100L, 3L))
+        when(transactionRepository.findById(100L))
                 .thenReturn(Optional.of(transaction));
 
+        grantAccess(wallet, requester, role);
+
         boolean deleted =
-                transactionService.deleteOwned(100L, owner);
+                transactionService.delete(
+                        100L,
+                        requester
+                );
 
         assertTrue(deleted);
 
-        verify(transactionRepository)
-                .findByIdAndWallet_Owner_Id(100L, 3L);
         verify(transactionRepository).delete(transaction);
-
-        verifyNoInteractions(walletRepository, categoryRepository);
     }
 
     @Test
-    void shouldNotDeleteTransactionFromAnotherUsersWallet() {
+    void shouldRejectDeletionByViewer() {
 
-        User owner = new User();
-        owner.setId(4L);
+        when(transactionRepository.findById(100L))
+                .thenReturn(Optional.of(existingTransaction()));
 
-        when(transactionRepository.findByIdAndWallet_Owner_Id(100L, 4L))
-                .thenReturn(Optional.empty());
+        grantAccess(wallet, viewer, WalletRole.VIEWER);
 
-        boolean deleted =
-                transactionService.deleteOwned(100L, owner);
-
-        assertFalse(deleted);
-
-        verify(transactionRepository)
-                .findByIdAndWallet_Owner_Id(100L, 4L);
+        assertThrows(
+                AccessDeniedException.class,
+                () -> transactionService.delete(
+                        100L,
+                        viewer
+                )
+        );
 
         verify(transactionRepository, never())
                 .delete(any(Transaction.class));
+    }
 
-        verifyNoInteractions(walletRepository, categoryRepository);
+    @Test
+    void shouldNotDeleteTransactionForOutsider() {
+
+        when(transactionRepository.findById(100L))
+                .thenReturn(Optional.of(existingTransaction()));
+
+        when(walletMemberRepository.findByWallet_IdAndUser_Id(
+                10L, 6L
+        )).thenReturn(Optional.empty());
+
+        boolean deleted =
+                transactionService.delete(
+                        100L,
+                        outsider
+                );
+
+        assertFalse(deleted);
+
+        verify(transactionRepository, never())
+                .delete(any(Transaction.class));
+    }
+
+    @Test
+    void shouldNotDeleteUnknownTransaction() {
+
+        when(transactionRepository.findById(999L))
+                .thenReturn(Optional.empty());
+
+        boolean deleted =
+                transactionService.delete(
+                        999L,
+                        owner
+                );
+
+        assertFalse(deleted);
+
+        verifyNoInteractions(walletMemberRepository);
+    }
+
+    @Test
+    void shouldRejectInvalidOwnerMembership() {
+
+        grantAccess(wallet, editor, WalletRole.OWNER);
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> transactionService.create(
+                        creationRequest(30L),
+                        editor
+                )
+        );
+
+        verifyNoInteractions(
+                categoryRepository,
+                transactionRepository
+        );
+    }
+
+    private void grantAccess(
+            Wallet targetWallet,
+            User requester,
+            WalletRole role) {
+
+        WalletMember membership = new WalletMember();
+
+        membership.setWallet(targetWallet);
+        membership.setUser(requester);
+        membership.setRole(role);
+
+        when(walletMemberRepository.findByWallet_IdAndUser_Id(
+                targetWallet.getId(),
+                requester.getId()
+        )).thenReturn(Optional.of(membership));
+    }
+
+    private User userForRole(WalletRole role) {
+
+        return switch (role) {
+            case OWNER -> owner;
+            case EDITOR -> editor;
+            case VIEWER -> viewer;
+        };
+    }
+
+    private User createUser(Long id) {
+
+        User user = new User();
+        user.setId(id);
+
+        return user;
+    }
+
+    private Wallet createWallet(
+            Long id,
+            User walletOwner) {
+
+        Wallet createdWallet = new Wallet();
+
+        createdWallet.setId(id);
+        createdWallet.setOwner(walletOwner);
+        createdWallet.setName("Carteira compartilhada");
+
+        return createdWallet;
+    }
+
+    private Category createCategory(
+            Long id,
+            User categoryOwner,
+            TransactionType type) {
+
+        Category category = new Category();
+
+        category.setId(id);
+        category.setUser(categoryOwner);
+        category.setType(type);
+
+        return category;
+    }
+
+    private Transaction existingTransaction() {
+
+        Transaction transaction = new Transaction();
+
+        transaction.setId(100L);
+        transaction.setDescription("Compra original");
+        transaction.setAmount(new BigDecimal("100.00"));
+        transaction.setType(TransactionType.EXPENSE);
+        transaction.setTransactionDate(TRANSACTION_DATE);
+        transaction.setWallet(wallet);
+        transaction.setCategory(ownerCategory);
+        transaction.setCreatedBy(owner);
+        transaction.setCreatedAt(CREATED_AT);
+
+        return transaction;
+    }
+
+    private TransactionCreationDTO creationRequest(Long categoryId) {
+
+        return new TransactionCreationDTO(
+                "  Supermercado  ",
+                new BigDecimal("189.90"),
+                TransactionType.EXPENSE,
+                TRANSACTION_DATE,
+                10L,
+                categoryId
+        );
+    }
+
+    private TransactionUpdateDTO updateRequest(
+            Long destinationWalletId,
+            Long categoryId) {
+
+        return new TransactionUpdateDTO(
+                "  Compra atualizada  ",
+                new BigDecimal("120.00"),
+                TransactionType.EXPENSE,
+                TRANSACTION_DATE,
+                destinationWalletId,
+                categoryId
+        );
     }
 }

@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,53 +15,53 @@ import com.ifpr.backend.entity.Category;
 import com.ifpr.backend.entity.Transaction;
 import com.ifpr.backend.entity.User;
 import com.ifpr.backend.entity.Wallet;
+import com.ifpr.backend.entity.WalletMember;
+import com.ifpr.backend.entity.WalletRole;
 import com.ifpr.backend.exception.BusinessException;
 import com.ifpr.backend.repository.CategoryRepository;
 import com.ifpr.backend.repository.TransactionRepository;
-import com.ifpr.backend.repository.WalletRepository;
+import com.ifpr.backend.repository.WalletMemberRepository;
 
 @Service
 public class TransactionService {
 
     private final TransactionRepository transactionRepository;
-    private final WalletRepository walletRepository;
     private final CategoryRepository categoryRepository;
+    private final WalletMemberRepository walletMemberRepository;
 
-    public TransactionService(
-            TransactionRepository transactionRepository,
-            WalletRepository walletRepository,
-            CategoryRepository categoryRepository) {
+    public TransactionService(TransactionRepository transactionRepository, CategoryRepository categoryRepository, WalletMemberRepository walletMemberRepository) {
 
         this.transactionRepository = transactionRepository;
-        this.walletRepository = walletRepository;
         this.categoryRepository = categoryRepository;
+        this.walletMemberRepository = walletMemberRepository;
     }
 
     @Transactional
-    public Optional<TransactionResponseDTO> create(
-            TransactionCreationDTO dto,
-            User author) {
+    public Optional<TransactionResponseDTO> create(TransactionCreationDTO dto, User author) {
 
-        Optional<Wallet> wallet =
-                walletRepository.findByIdAndOwner_Id(
+        Optional<WalletMember> membership =
+                walletMemberRepository.findByWallet_IdAndUser_Id(
                         dto.walletId(),
                         author.getId()
                 );
 
-        if (wallet.isEmpty()) {
+        if (membership.isEmpty()) {
             return Optional.empty();
         }
 
+        requireWritePermission(membership.get(), author);
+
         Optional<Category> category =
-                categoryRepository.findByIdAndUser_Id(dto.categoryId(), author.getId());
+                categoryRepository.findByIdAndUser_Id(
+                        dto.categoryId(),
+                        author.getId()
+                );
 
         if (category.isEmpty()) {
             return Optional.empty();
         }
 
-        if (category.get().getType() != dto.type()) {
-            throw new BusinessException("O tipo da transação deve corresponder ao tipo da categoria");
-        }
+        validateCategoryType(category.get(), dto.type());
 
         Transaction transaction = new Transaction();
 
@@ -68,136 +69,203 @@ public class TransactionService {
         transaction.setAmount(dto.amount());
         transaction.setType(dto.type());
         transaction.setTransactionDate(dto.transactionDate());
-        transaction.setWallet(wallet.get());
+        transaction.setWallet(membership.get().getWallet());
         transaction.setCategory(category.get());
         transaction.setCreatedBy(author);
         transaction.setCreatedAt(LocalDateTime.now());
 
-        Transaction savedTransaction = transactionRepository.save(transaction);
+        Transaction savedTransaction =
+                transactionRepository.save(transaction);
 
-        return Optional.of(new TransactionResponseDTO(
-                savedTransaction.getId(),
-                savedTransaction.getDescription(),
-                savedTransaction.getAmount(),
-                savedTransaction.getType(),
-                savedTransaction.getTransactionDate(),
-                savedTransaction.getWallet().getId(),
-                savedTransaction.getCategory().getId(),
-                savedTransaction.getCreatedBy().getId(),
-                savedTransaction.getCreatedAt()
-        ));
+        return Optional.of(toResponse(savedTransaction));
     }
 
     @Transactional(readOnly = true)
-    public Optional<List<TransactionResponseDTO>> listOwnedByWallet(Long walletId, User owner) {
+    public Optional<List<TransactionResponseDTO>> listByWallet(Long walletId, User requester) {
 
-        Optional<Wallet> wallet =
-                walletRepository.findByIdAndOwner_Id(
+        Optional<WalletMember> membership =
+                walletMemberRepository.findByWallet_IdAndUser_Id(
                         walletId,
-                        owner.getId()
+                        requester.getId()
                 );
 
-        if (wallet.isEmpty()) {
+        if (membership.isEmpty()) {
             return Optional.empty();
         }
 
-        List<Transaction> transactions = transactionRepository.findByWallet_Id(walletId);
-
-        List<TransactionResponseDTO> response = transactions.stream()
-                .map(transaction -> new TransactionResponseDTO(
-                        transaction.getId(),
-                        transaction.getDescription(),
-                        transaction.getAmount(),
-                        transaction.getType(),
-                        transaction.getTransactionDate(),
-                        transaction.getWallet().getId(),
-                        transaction.getCategory().getId(),
-                        transaction.getCreatedBy().getId(),
-                        transaction.getCreatedAt()
-                ))
-                .toList();
+        List<TransactionResponseDTO> response =
+                transactionRepository.findByWallet_Id(walletId)
+                        .stream()
+                        .map(this::toResponse)
+                        .toList();
 
         return Optional.of(response);
     }
 
     @Transactional(readOnly = true)
-    public Optional<TransactionResponseDTO> findOwnedById(Long id, User owner) {
+    public Optional<TransactionResponseDTO> findById(Long id, User requester) {
 
-        return transactionRepository
-                .findByIdAndWallet_Owner_Id(id, owner.getId())
-                .map(transaction -> new TransactionResponseDTO(
-                        transaction.getId(),
-                        transaction.getDescription(),
-                        transaction.getAmount(),
-                        transaction.getType(),
-                        transaction.getTransactionDate(),
-                        transaction.getWallet().getId(),
-                        transaction.getCategory().getId(),
-                        transaction.getCreatedBy().getId(),
-                        transaction.getCreatedAt()
-                ));
-    }
-
-    @Transactional
-    public Optional<TransactionResponseDTO> updateOwned(Long id, TransactionUpdateDTO dto, User owner) {
-
-        Optional<Transaction> existingTransaction = transactionRepository.findByIdAndWallet_Owner_Id(id, owner.getId());
+        Optional<Transaction> existingTransaction = transactionRepository.findById(id);
 
         if (existingTransaction.isEmpty()) {
             return Optional.empty();
         }
 
-        Optional<Wallet> destinationWallet = walletRepository.findByIdAndOwner_Id(dto.walletId(), owner.getId());
+        Transaction transaction = existingTransaction.get();
 
-        if (destinationWallet.isEmpty()) {
+        boolean isMember =
+                walletMemberRepository.existsByWallet_IdAndUser_Id(
+                        transaction.getWallet().getId(),
+                        requester.getId()
+                );
+
+        if (!isMember) {
             return Optional.empty();
         }
 
-        Optional<Category> category = categoryRepository.findByIdAndUser_Id(dto.categoryId(), owner.getId());
+        return Optional.of(toResponse(transaction));
+    }
+
+    @Transactional
+    public Optional<TransactionResponseDTO> update(Long id, TransactionUpdateDTO dto, User requester) {
+
+        Optional<Transaction> existingTransaction = transactionRepository.findById(id);
+
+        if (existingTransaction.isEmpty()) {
+            return Optional.empty();
+        }
+
+        Transaction transaction = existingTransaction.get();
+
+        Long sourceWalletId = transaction.getWallet().getId();
+
+        Optional<WalletMember> sourceMembership =
+                walletMemberRepository.findByWallet_IdAndUser_Id(
+                        sourceWalletId,
+                        requester.getId()
+                );
+
+        if (sourceMembership.isEmpty()) {
+            return Optional.empty();
+        }
+
+        requireWritePermission(sourceMembership.get(), requester
+        );
+
+        Wallet destinationWallet;
+
+        if (sourceWalletId.equals(dto.walletId())) {
+
+            destinationWallet = transaction.getWallet();
+
+        } else {
+
+            Optional<WalletMember> destinationMembership =
+                    walletMemberRepository.findByWallet_IdAndUser_Id(
+                            dto.walletId(),
+                            requester.getId()
+                    );
+
+            if (destinationMembership.isEmpty()) {
+                return Optional.empty();
+            }
+
+            requireWritePermission(destinationMembership.get(), requester);
+
+            destinationWallet = destinationMembership.get().getWallet();
+        }
+
+        Optional<Category> category =
+                categoryRepository.findByIdAndUser_Id(
+                        dto.categoryId(),
+                        requester.getId()
+                );
 
         if (category.isEmpty()) {
             return Optional.empty();
         }
 
-        if (category.get().getType() != dto.type()) {
-            throw new BusinessException("O tipo da transação deve corresponder ao tipo da categoria");
-        }
-
-        Transaction transaction = existingTransaction.get();
+        validateCategoryType(category.get(), dto.type());
 
         transaction.setDescription(dto.description().trim());
         transaction.setAmount(dto.amount());
         transaction.setType(dto.type());
         transaction.setTransactionDate(dto.transactionDate());
-        transaction.setWallet(destinationWallet.get());
+        transaction.setWallet(destinationWallet);
         transaction.setCategory(category.get());
 
         Transaction savedTransaction = transactionRepository.save(transaction);
 
-        return Optional.of(new TransactionResponseDTO(
-                savedTransaction.getId(),
-                savedTransaction.getDescription(),
-                savedTransaction.getAmount(),
-                savedTransaction.getType(),
-                savedTransaction.getTransactionDate(),
-                savedTransaction.getWallet().getId(),
-                savedTransaction.getCategory().getId(),
-                savedTransaction.getCreatedBy().getId(),
-                savedTransaction.getCreatedAt()
-        ));
+        return Optional.of(toResponse(savedTransaction));
     }
 
     @Transactional
-    public boolean deleteOwned(Long id, User owner) {
+    public boolean delete(Long id, User requester) {
 
-        Optional<Transaction> transaction = transactionRepository.findByIdAndWallet_Owner_Id(id, owner.getId());
+        Optional<Transaction> existingTransaction = transactionRepository.findById(id);
 
-        if (transaction.isEmpty()) {
+        if (existingTransaction.isEmpty()) {
             return false;
         }
 
-        transactionRepository.delete(transaction.get());
+        Transaction transaction = existingTransaction.get();
+
+        Optional<WalletMember> membership =
+                walletMemberRepository.findByWallet_IdAndUser_Id(
+                        transaction.getWallet().getId(),
+                        requester.getId()
+                );
+
+        if (membership.isEmpty()) {
+            return false;
+        }
+
+        requireWritePermission(membership.get(), requester);
+
+        transactionRepository.delete(transaction);
 
         return true;
+    }
+
+    private void requireWritePermission(WalletMember membership, User requester) {
+
+        WalletRole role = membership.getRole();
+
+        boolean isActualOwner =
+                role == WalletRole.OWNER
+                && requester.getId().equals(
+                        membership.getWallet()
+                                .getOwner()
+                                .getId()
+                );
+
+        boolean isEditor =
+                role == WalletRole.EDITOR;
+
+        if (!isActualOwner && !isEditor) {
+            throw new AccessDeniedException("Somente proprietário ou editor podem modificar transações");
+        }
+    }
+
+    private void validateCategoryType(Category category, com.ifpr.backend.entity.TransactionType transactionType) {
+
+        if (category.getType() != transactionType) {
+            throw new BusinessException("O tipo da transação deve corresponder ao tipo da categoria");
+        }
+    }
+
+    private TransactionResponseDTO toResponse(Transaction transaction) {
+
+        return new TransactionResponseDTO(
+                transaction.getId(),
+                transaction.getDescription(),
+                transaction.getAmount(),
+                transaction.getType(),
+                transaction.getTransactionDate(),
+                transaction.getWallet().getId(),
+                transaction.getCategory().getId(),
+                transaction.getCreatedBy().getId(),
+                transaction.getCreatedAt()
+        );
     }
 }

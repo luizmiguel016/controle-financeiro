@@ -31,13 +31,12 @@ public class TransactionController {
     private final TransactionService transactionService;
 
     public TransactionController(TransactionService transactionService) {
+
         this.transactionService = transactionService;
     }
 
     @PostMapping
-    public ResponseEntity<TransactionResponseDTO> create (
-            @Valid @RequestBody TransactionCreationDTO request,
-            @AuthenticationPrincipal User author) {
+    public ResponseEntity<TransactionResponseDTO> create(@Valid @RequestBody TransactionCreationDTO request, @AuthenticationPrincipal User author) {
 
         Optional<TransactionResponseDTO> response = transactionService.create(request, author);
 
@@ -51,11 +50,13 @@ public class TransactionController {
     }
 
     @GetMapping
-    public ResponseEntity<List<TransactionResponseDTO>> list (
-            @RequestParam Long walletId,
-            @AuthenticationPrincipal User owner) {
+    public ResponseEntity<List<TransactionResponseDTO>> list(@RequestParam Long walletId, @AuthenticationPrincipal User requester) {
 
-        Optional<List<TransactionResponseDTO>> response = transactionService.listOwnedByWallet(walletId, owner);
+        Optional<List<TransactionResponseDTO>> response =
+                transactionService.listByWallet(
+                        walletId,
+                        requester
+                );
 
         if (response.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -65,9 +66,13 @@ public class TransactionController {
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<TransactionResponseDTO> findById(@PathVariable Long id, @AuthenticationPrincipal User owner) {
+    public ResponseEntity<TransactionResponseDTO> findById(@PathVariable Long id, @AuthenticationPrincipal User requester) {
 
-        Optional<TransactionResponseDTO> response = transactionService.findOwnedById(id, owner);
+        Optional<TransactionResponseDTO> response =
+                transactionService.findById(
+                        id,
+                        requester
+                );
 
         if (response.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -75,14 +80,16 @@ public class TransactionController {
 
         return ResponseEntity.ok(response.get());
     }
-    
-    @PutMapping("/{id}")
-    public ResponseEntity<TransactionResponseDTO> update(
-            @PathVariable Long id,
-            @Valid @RequestBody TransactionUpdateDTO request,
-            @AuthenticationPrincipal User owner) {
 
-        Optional<TransactionResponseDTO> response = transactionService.updateOwned(id, request, owner);
+    @PutMapping("/{id}")
+    public ResponseEntity<TransactionResponseDTO> update(@PathVariable Long id, @Valid @RequestBody TransactionUpdateDTO request, @AuthenticationPrincipal User requester) {
+
+        Optional<TransactionResponseDTO> response =
+                transactionService.update(
+                        id,
+                        request,
+                        requester
+                );
 
         if (response.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -92,9 +99,13 @@ public class TransactionController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable Long id, @AuthenticationPrincipal User owner) {
+    public ResponseEntity<Void> delete(@PathVariable Long id, @AuthenticationPrincipal User requester) {
 
-        boolean deleted = transactionService.deleteOwned(id, owner);
+        boolean deleted =
+                transactionService.delete(
+                        id,
+                        requester
+                );
 
         if (!deleted) {
             return ResponseEntity.notFound().build();
