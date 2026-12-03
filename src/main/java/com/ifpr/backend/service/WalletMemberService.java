@@ -1,3 +1,4 @@
+
 package com.ifpr.backend.service;
 
 import java.util.List;
@@ -10,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.ifpr.backend.dto.WalletMemberCreationDTO;
 import com.ifpr.backend.dto.WalletMemberResponseDTO;
+import com.ifpr.backend.dto.WalletMemberRoleUpdateDTO;
 import com.ifpr.backend.entity.User;
 import com.ifpr.backend.entity.WalletMember;
 import com.ifpr.backend.entity.WalletRole;
@@ -99,8 +101,7 @@ public class WalletMemberService {
         User newMember = userRepository
                 .findByEmailIgnoreCase(email)
                 .orElseThrow(() ->
-                        new ResourceNotFoundException("Usuário não encontrado")
-                );
+                        new ResourceNotFoundException("Usuário não encontrado"));
 
         boolean alreadyMember =
                 walletMemberRepository.existsByWallet_IdAndUser_Id(
@@ -128,6 +129,78 @@ public class WalletMemberService {
                 savedMember.getUser().getEmail(),
                 savedMember.getRole(),
                 savedMember.getJoinedAt()
+        );
+    }
+
+    @Transactional
+    public WalletMemberResponseDTO updateMemberRole(Long walletId, Long memberUserId, WalletMemberRoleUpdateDTO request, User requester) {
+
+        WalletMember requesterMembership =
+                walletMemberRepository
+                        .findByWallet_IdAndUser_Id(
+                                walletId,
+                                requester.getId()
+                        )
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException("Carteira não encontrada"));
+
+        boolean isOwner =
+                requesterMembership.getRole() == WalletRole.OWNER
+                && requester.getId().equals(
+                        requesterMembership
+                                .getWallet()
+                                .getOwner()
+                                .getId()
+                );
+
+        if (!isOwner) {
+            throw new AccessDeniedException("Somente o proprietário pode alterar papéis");
+        }
+
+        Long ownerId = requesterMembership
+                .getWallet()
+                .getOwner()
+                .getId();
+
+        if (ownerId.equals(memberUserId)) {
+            throw new BusinessException("Não é possível alterar o papel do proprietário");
+        }
+
+        if (request.role() == null || request.role() == WalletRole.OWNER) {
+
+            throw new BusinessException("O novo papel deve ser EDITOR ou VIEWER");
+        }
+
+        WalletMember targetMembership =
+                walletMemberRepository
+                        .findByWallet_IdAndUser_Id(
+                                walletId,
+                                memberUserId
+                        )
+                        .orElseThrow(() ->
+                                new ResourceNotFoundException("Membro não encontrado nesta carteira"));
+
+        if (targetMembership.getRole() == WalletRole.OWNER) {
+            throw new BusinessException("Não é possível alterar o papel do proprietário");
+        }
+
+        if (targetMembership.getRole() != request.role()) {
+            targetMembership.setRole(request.role());
+
+            targetMembership =
+                    walletMemberRepository.saveAndFlush(
+                            targetMembership
+                    );
+        }
+
+        return new WalletMemberResponseDTO(
+                targetMembership.getId(),
+                targetMembership.getWallet().getId(),
+                targetMembership.getUser().getId(),
+                targetMembership.getUser().getName(),
+                targetMembership.getUser().getEmail(),
+                targetMembership.getRole(),
+                targetMembership.getJoinedAt()
         );
     }
 }
