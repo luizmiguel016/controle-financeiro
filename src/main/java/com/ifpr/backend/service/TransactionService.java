@@ -7,6 +7,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.context.ApplicationEventPublisherAware;
+
+import com.ifpr.backend.event.TransactionChangedEvent;
+import com.ifpr.backend.event.TransactionChangedEvent.Action;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -34,7 +40,7 @@ import com.ifpr.backend.repository.TransactionRepository;
 import com.ifpr.backend.repository.WalletMemberRepository;
 
 @Service
-public class TransactionService {
+public class TransactionService implements ApplicationEventPublisherAware {
 
     private static final Set<String> ALLOWED_SORT_FIELDS = Set.of(
             "id",
@@ -47,6 +53,14 @@ public class TransactionService {
     private final TransactionRepository transactionRepository;
     private final CategoryRepository categoryRepository;
     private final WalletMemberRepository walletMemberRepository;
+
+    private ApplicationEventPublisher eventPublisher;
+
+    @Override
+    public void setApplicationEventPublisher(ApplicationEventPublisher eventPublisher) {
+
+        this.eventPublisher = eventPublisher;
+    }
 
     public TransactionService(
             TransactionRepository transactionRepository,
@@ -106,8 +120,11 @@ public class TransactionService {
         transaction.setCreatedBy(author);
         transaction.setCreatedAt(LocalDateTime.now());
 
-        Transaction savedTransaction =
+        Transaction savedTransaction = 
                 transactionRepository.save(transaction);
+
+        publishChange(savedTransaction.getWallet().getId(), savedTransaction.getId(), Action.CREATED);
+
 
         return Optional.of(toResponse(savedTransaction));
     }
@@ -487,6 +504,15 @@ public class TransactionService {
         Transaction savedTransaction =
                 transactionRepository.save(transaction);
 
+        Long destinationWalletId = savedTransaction.getWallet().getId();
+
+        publishChange(sourceWalletId, savedTransaction.getId(), Action.UPDATED);
+
+        if (!sourceWalletId.equals(destinationWalletId)) {
+
+            publishChange(destinationWalletId, savedTransaction.getId(), Action.UPDATED);
+        }
+
         return Optional.of(toResponse(savedTransaction));
     }
 
@@ -513,9 +539,29 @@ public class TransactionService {
 
         requireWritePermission(membership.get(), requester);
 
+        Long walletId = transaction.getWallet().getId();
+        Long transactionId = transaction.getId();
+
         transactionRepository.delete(transaction);
 
+        publishChange(walletId, transactionId, Action.DELETED);
+
         return true;
+    }
+
+    private void publishChange(Long walletId, Long transactionId, Action action) {
+
+        if (eventPublisher == null) {
+            return;
+        }
+
+        eventPublisher.publishEvent(
+                new TransactionChangedEvent(
+                        walletId,
+                        transactionId,
+                        action
+                )
+        );
     }
 
     private void requireWritePermission(WalletMember membership, User requester) {
