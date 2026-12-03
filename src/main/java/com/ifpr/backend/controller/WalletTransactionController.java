@@ -36,17 +36,29 @@ public class WalletTransactionController {
     public ResponseEntity<List<TransactionResponseDTO>> list(
             @PathVariable Long walletId,
             @RequestParam(required = false) String type,
+            @RequestParam(required = false) String startDate,
+            @RequestParam(required = false) String endDate,
             @AuthenticationPrincipal User requester) {
 
         Optional<List<TransactionResponseDTO>> response;
 
-        if (type == null) {
+        if (startDate != null || endDate != null) {
 
-            response = transactionService.listByWallet(walletId, requester);
+            response = transactionService.listByWallet(
+                    walletId,
+                    type,
+                    startDate,
+                    endDate,
+                    requester
+            );
+
+        } else if (type != null) {
+
+            response = transactionService.listByWallet(walletId, type, requester);
 
         } else {
 
-            response = transactionService.listByWallet(walletId, type, requester);
+            response = transactionService.listByWallet(walletId, requester);
         }
 
         if (response.isEmpty()) {

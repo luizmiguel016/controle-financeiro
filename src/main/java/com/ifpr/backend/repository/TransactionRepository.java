@@ -12,11 +12,18 @@ import org.springframework.data.repository.query.Param;
 import com.ifpr.backend.entity.Transaction;
 import com.ifpr.backend.entity.TransactionType;
 
-public interface TransactionRepository extends JpaRepository<Transaction, Long> {
+public interface TransactionRepository
+        extends JpaRepository<Transaction, Long> {
 
     List<Transaction> findByWallet_Id(Long walletId);
 
     List<Transaction> findByWallet_IdAndType(Long walletId, TransactionType type);
+
+    List<Transaction> findByWallet_IdAndTransactionDateBetween(Long walletId, LocalDate startDate, LocalDate endDate);
+
+    List<Transaction> findByWallet_IdAndTypeAndTransactionDateBetween(Long walletId, TransactionType type, LocalDate startDate, 
+            LocalDate endDate
+    );
 
     Optional<Transaction> findByIdAndWallet_Owner_Id(Long id, Long ownerId);
 
@@ -26,7 +33,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
             WHERE t.wallet.id = :walletId
               AND t.type = :type
             """)
-    BigDecimal sumAmountByWalletIdAndType(@Param("walletId") Long walletId, @Param("type") TransactionType type);
+    BigDecimal sumAmountByWalletIdAndType(
+            @Param("walletId") Long walletId,
+            @Param("type") TransactionType type
+    );
 
     @Query("""
             SELECT SUM(t.amount)
