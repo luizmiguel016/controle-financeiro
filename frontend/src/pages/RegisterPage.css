@@ -31,38 +31,9 @@
   box-shadow: 0 0 0 3px rgba(189, 48, 48, 0.12);
 }
 
-.auth-switch {
-  margin-top: 28px;
-  color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1.6;
-  text-align: center;
-}
-
-.auth-switch a {
-  color: var(--emerald);
-  font-weight: 650;
-  text-decoration: none;
-  text-underline-offset: 4px;
-}
-
-.auth-switch a:hover {
-  text-decoration: underline;
-}
-
-.auth-switch a:focus-visible {
-  outline: 2px solid var(--emerald);
-  outline-offset: 4px;
-  border-radius: 2px;
-}
-
 @media (max-width: 480px) {
   .register-form {
     gap: 16px;
     margin-top: 26px;
-  }
-
-  .auth-switch {
-    margin-top: 24px;
   }
 }

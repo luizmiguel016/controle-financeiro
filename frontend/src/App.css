@@ -1,4 +1,3 @@
-
 :root {
   --navy: #17253a;
   --navy-light: #24374e;
@@ -225,6 +224,31 @@
   font-weight: 650;
 }
 
+.field-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.field-link {
+  color: var(--emerald);
+  font-size: 13px;
+  font-weight: 650;
+  text-decoration: none;
+  text-underline-offset: 4px;
+}
+
+.field-link:hover {
+  text-decoration: underline;
+}
+
+.field-link:focus-visible {
+  outline: 2px solid var(--emerald);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
 .form-field input {
   width: 100%;
   min-height: 50px;
@@ -350,6 +374,33 @@
   height: 19px;
 }
 
+/* Navegação compartilhada entre páginas de autenticação */
+
+.auth-switch {
+  margin-top: 28px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.6;
+  text-align: center;
+}
+
+.auth-switch a {
+  color: var(--emerald);
+  font-weight: 650;
+  text-decoration: none;
+  text-underline-offset: 4px;
+}
+
+.auth-switch a:hover {
+  text-decoration: underline;
+}
+
+.auth-switch a:focus-visible {
+  outline: 2px solid var(--emerald);
+  outline-offset: 4px;
+  border-radius: 2px;
+}
+
 /* Telas menores */
 
 @media (max-width: 900px) {
@@ -401,6 +452,10 @@
 
   .login-form {
     margin-top: 32px;
+  }
+
+  .auth-switch {
+    margin-top: 24px;
   }
 }
 

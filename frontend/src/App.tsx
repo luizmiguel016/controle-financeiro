@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
-
 import { Link, Navigate, Route, Routes } from 'react-router'
 import RegisterPage from './pages/RegisterPage'
+import ForgotPasswordPage from './pages/ForgotPasswordPage'
 
 import './App.css'
 
@@ -77,7 +77,16 @@ function LoginPage() {
         </div>
 
         <div className="form-field">
-          <label htmlFor="password">Senha</label>
+          <div className="field-label-row">
+            <label htmlFor="password">Senha</label>
+
+            <Link
+              className="field-link"
+              to="/recuperar-senha"
+            >
+              Esqueci minha senha
+            </Link>
+          </div>
 
           <div className="password-control">
             <input
@@ -226,6 +235,10 @@ function App() {
             />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/cadastro" element={<RegisterPage />} />
+            <Route
+              path="/recuperar-senha"
+              element={<ForgotPasswordPage />}
+            />
             <Route
               path="*"
               element={<Navigate to="/login" replace />}
