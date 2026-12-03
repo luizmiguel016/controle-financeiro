@@ -1,6 +1,7 @@
 package com.ifpr.backend.repository;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -15,7 +16,10 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
 
     List<Transaction> findByWallet_Id(Long walletId);
 
-    Optional<Transaction> findByIdAndWallet_Owner_Id(Long id, Long ownerId);
+    Optional<Transaction> findByIdAndWallet_Owner_Id(
+            Long id,
+            Long ownerId
+    );
 
     @Query("""
             SELECT SUM(t.amount)
@@ -24,4 +28,42 @@ public interface TransactionRepository extends JpaRepository<Transaction, Long> 
               AND t.type = :type
             """)
     BigDecimal sumAmountByWalletIdAndType(@Param("walletId") Long walletId, @Param("type") TransactionType type);
+
+    @Query("""
+            SELECT SUM(t.amount)
+            FROM Transaction t
+            WHERE t.wallet.id = :walletId
+              AND t.type = :type
+              AND t.transactionDate BETWEEN :startDate AND :endDate
+            """)
+    BigDecimal sumAmountByWalletIdAndTypeBetweenDates(
+            @Param("walletId") Long walletId,
+            @Param("type") TransactionType type,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
+
+    @Query("""
+            SELECT MONTH(t.transactionDate) AS monthNumber,
+                   t.type AS transactionType,
+                   SUM(t.amount) AS totalAmount
+            FROM Transaction t
+            WHERE t.wallet.id = :walletId
+              AND t.transactionDate BETWEEN :startDate AND :endDate
+            GROUP BY MONTH(t.transactionDate), t.type
+            """)
+    List<MonthlyAmountProjection> findMonthlyTotals(
+            @Param("walletId") Long walletId,
+            @Param("startDate") LocalDate startDate,
+            @Param("endDate") LocalDate endDate
+    );
+
+    interface MonthlyAmountProjection {
+
+        Integer getMonthNumber();
+
+        TransactionType getTransactionType();
+
+        BigDecimal getTotalAmount();
+    }
 }
