@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.ifpr.backend.dto.WalletMemberCreationDTO;
 import com.ifpr.backend.dto.WalletMemberResponseDTO;
+import com.ifpr.backend.dto.WalletMemberRoleUpdateDTO;
 import com.ifpr.backend.entity.User;
 import com.ifpr.backend.service.WalletMemberService;
 
@@ -53,8 +55,23 @@ public class WalletMemberController {
                         requester
                 );
 
-        return ResponseEntity
+        return ResponseEntity 
                 .status(HttpStatus.CREATED)
                 .body(response);
+    }
+
+    @PatchMapping("/{userId}")
+    public ResponseEntity<WalletMemberResponseDTO> updateMemberRole(@PathVariable Long walletId, @PathVariable Long userId, @Valid @RequestBody WalletMemberRoleUpdateDTO request, 
+            @AuthenticationPrincipal User requester) {
+
+        WalletMemberResponseDTO response =
+                walletMemberService.updateMemberRole(
+                        walletId,
+                        userId,
+                        request,
+                        requester
+                );
+
+        return ResponseEntity.ok(response);
     }
 }

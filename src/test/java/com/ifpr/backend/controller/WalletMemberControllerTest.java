@@ -22,8 +22,11 @@ import org.springframework.security.access.AccessDeniedException;
 
 import com.ifpr.backend.dto.WalletMemberCreationDTO;
 import com.ifpr.backend.dto.WalletMemberResponseDTO;
+import com.ifpr.backend.dto.WalletMemberRoleUpdateDTO;
 import com.ifpr.backend.entity.User;
 import com.ifpr.backend.entity.WalletRole;
+import com.ifpr.backend.exception.BusinessException;
+import com.ifpr.backend.exception.ResourceNotFoundException;
 import com.ifpr.backend.service.WalletMemberService;
 
 @ExtendWith(MockitoExtension.class)
@@ -127,11 +130,7 @@ class WalletMemberControllerTest {
         ResponseEntity<List<WalletMemberResponseDTO>> result =
                 walletMemberController.listMembers(10L, stranger);
 
-        assertEquals(
-                HttpStatus.NOT_FOUND,
-                result.getStatusCode()
-        );
-
+        assertEquals(HttpStatus.NOT_FOUND, result.getStatusCode());
         assertNull(result.getBody());
 
         verify(walletMemberService).listMembers(10L, stranger);
@@ -152,11 +151,7 @@ class WalletMemberControllerTest {
                         requester
                 );
 
-        assertEquals(
-                HttpStatus.NOT_FOUND,
-                result.getStatusCode()
-        );
-
+        assertEquals(HttpStatus.NOT_FOUND, result.getStatusCode());
         assertNull(result.getBody());
 
         verify(walletMemberService)
@@ -196,15 +191,10 @@ class WalletMemberControllerTest {
                         owner
                 );
 
-        assertEquals(
-                HttpStatus.CREATED,
-                result.getStatusCode()
-        );
-
+        assertEquals(HttpStatus.CREATED, result.getStatusCode());
         assertSame(expectedResponse, result.getBody());
 
-        verify(walletMemberService)
-                .addMember(10L, request, owner);
+        verify(walletMemberService).addMember(10L, request, owner);
     }
 
     @Test
@@ -238,7 +228,143 @@ class WalletMemberControllerTest {
                 exception.getMessage()
         );
 
-        verify(walletMemberService)
-                .addMember(10L, request, editor);
+        verify(walletMemberService).addMember(10L, request, editor);
+    }
+
+    @Test
+    void shouldUpdateMemberRoleAndReturn200() {
+
+        User owner = new User();
+        owner.setId(3L);
+
+        WalletMemberRoleUpdateDTO request =
+                new WalletMemberRoleUpdateDTO(WalletRole.VIEWER);
+
+        WalletMemberResponseDTO expectedResponse =
+                new WalletMemberResponseDTO(
+                        101L,
+                        10L,
+                        4L,
+                        "Editor QA",
+                        "editor@example.com",
+                        WalletRole.VIEWER,
+                        LocalDateTime.of(2026, 12, 2, 15, 0)
+                );
+
+        when(walletMemberService.updateMemberRole(
+                10L, 4L, request, owner
+        )).thenReturn(expectedResponse);
+
+        ResponseEntity<WalletMemberResponseDTO> result =
+                walletMemberController.updateMemberRole(
+                        10L,
+                        4L,
+                        request,
+                        owner
+                );
+
+        assertEquals(HttpStatus.OK, result.getStatusCode());
+        assertSame(expectedResponse, result.getBody());
+        assertEquals(WalletRole.VIEWER, result.getBody().role());
+
+        verify(walletMemberService).updateMemberRole(
+                10L, 4L, request, owner
+        );
+    }
+
+    @Test
+    void shouldPropagateAccessDeniedWhenNonOwnerUpdatesRole() {
+
+        User editor = new User();
+        editor.setId(4L);
+
+        WalletMemberRoleUpdateDTO request =
+                new WalletMemberRoleUpdateDTO(WalletRole.VIEWER);
+
+        when(walletMemberService.updateMemberRole(
+                10L, 5L, request, editor
+        )).thenThrow(new AccessDeniedException(
+                "Somente o proprietário pode alterar papéis"
+        ));
+
+        AccessDeniedException exception = assertThrows(
+                AccessDeniedException.class,
+                () -> walletMemberController.updateMemberRole(
+                        10L, 5L, request, editor
+                )
+        );
+
+        assertEquals(
+                "Somente o proprietário pode alterar papéis",
+                exception.getMessage()
+        );
+
+        verify(walletMemberService).updateMemberRole(
+                10L, 5L, request, editor
+        );
+    }
+
+    @Test
+    void shouldPropagateNotFoundWhenTargetIsNotMember() {
+
+        User owner = new User();
+        owner.setId(3L);
+
+        WalletMemberRoleUpdateDTO request =
+                new WalletMemberRoleUpdateDTO(WalletRole.VIEWER);
+
+        when(walletMemberService.updateMemberRole(
+                10L, 99L, request, owner
+        )).thenThrow(new ResourceNotFoundException(
+                "Membro não encontrado nesta carteira"
+        ));
+
+        ResourceNotFoundException exception = assertThrows(
+                ResourceNotFoundException.class,
+                () -> walletMemberController.updateMemberRole(
+                        10L, 99L, request, owner
+                )
+        );
+
+        assertEquals(
+                "Membro não encontrado nesta carteira",
+                exception.getMessage()
+        );
+
+        verify(walletMemberService).updateMemberRole(
+                10L, 99L, request, owner
+        );
+    }
+
+    @Test
+    void shouldPropagateBusinessRuleWhenChangingOwnerRole() {
+
+        User owner = new User();
+        owner.setId(3L);
+
+        WalletMemberRoleUpdateDTO request =
+                new WalletMemberRoleUpdateDTO(WalletRole.VIEWER);
+
+        when(walletMemberService.updateMemberRole(
+                10L, 3L, request, owner
+        )).thenThrow(new BusinessException(
+                "Não é possível alterar o papel do proprietário"
+        ));
+
+        BusinessException exception = assertThrows(
+                BusinessException.class,
+                () -> walletMemberController.updateMemberRole(
+                        10L, 3L, request, owner
+                )
+        );
+
+        assertEquals(
+                "Não é possível alterar o papel do proprietário",
+                exception.getMessage()
+        );
+
+        verify(walletMemberService).updateMemberRole(
+                10L, 3L, request, owner
+        );
     }
 }
