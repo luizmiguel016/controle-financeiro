@@ -8,6 +8,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.mock.http.MockHttpInputMessage;
 import org.springframework.security.access.AccessDeniedException;
 
 class GlobalExceptionHandlerTest {
@@ -139,9 +140,13 @@ class GlobalExceptionHandlerTest {
     @Test
     void shouldReturn400ForUnreadableRequest() {
 
+        MockHttpInputMessage inputMessage =
+                new MockHttpInputMessage(new byte[0]);
+
         HttpMessageNotReadableException exception =
                 new HttpMessageNotReadableException(
-                        "Invalid JSON body"
+                        "Invalid JSON body",
+                        inputMessage
                 );
 
         ResponseEntity<ErrorResponse> result =
