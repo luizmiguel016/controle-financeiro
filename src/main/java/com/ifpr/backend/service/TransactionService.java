@@ -37,6 +37,16 @@ public class TransactionService {
     }
 
     @Transactional
+    public Optional<TransactionResponseDTO> createInWallet(Long walletId, TransactionCreationDTO dto, User author) {
+
+        if (!walletId.equals(dto.walletId())) {
+            throw new BusinessException("A carteira da URL deve corresponder à carteira informada na transação");
+        }
+
+        return create(dto, author);
+    }
+
+    @Transactional
     public Optional<TransactionResponseDTO> create(TransactionCreationDTO dto, User author) {
 
         Optional<WalletMember> membership =
