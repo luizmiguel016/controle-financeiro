@@ -3,6 +3,7 @@ package com.ifpr.backend.controller;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.time.LocalDateTime;
@@ -30,41 +31,68 @@ class WalletLookupControllerTest {
     private WalletController walletController;
 
     @Test
-    void shouldReturn200WhenWalletExists() {
+    void shouldReturn200WhenMemberCanAccessWallet() {
 
-        User owner = new User();
-        owner.setId(3L);
+        User requester = new User();
+        requester.setId(4L);
 
-        WalletResponseDTO wallet = new WalletResponseDTO(
-                1L,
-                "Despesas da Casa",
-                3L,
-                LocalDateTime.now()
-        );
+        WalletResponseDTO wallet =
+                new WalletResponseDTO(
+                        10L,
+                        "Despesas Compartilhadas",
+                        3L,
+                        LocalDateTime.now()
+                );
 
-        when(walletService.findOwnedById(1L, owner))
-                .thenReturn(Optional.of(wallet));
+        when(walletService.findAccessibleById(
+                10L, requester
+        )).thenReturn(Optional.of(wallet));
 
         ResponseEntity<WalletResponseDTO> response =
-                walletController.findById(1L, owner);
+                walletController.findById(
+                        10L,
+                        requester
+                );
 
-        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(
+                HttpStatus.OK,
+                response.getStatusCode()
+        );
+
         assertSame(wallet, response.getBody());
+
+        verify(walletService).findAccessibleById(
+                10L,
+                requester
+        );
     }
 
     @Test
     void shouldReturn404WhenWalletIsNotAccessible() {
 
-        User owner = new User();
-        owner.setId(4L);
+        User outsider = new User();
+        outsider.setId(6L);
 
-        when(walletService.findOwnedById(1L, owner))
-                .thenReturn(Optional.empty());
+        when(walletService.findAccessibleById(
+                10L, outsider
+        )).thenReturn(Optional.empty());
 
         ResponseEntity<WalletResponseDTO> response =
-                walletController.findById(1L, owner);
+                walletController.findById(
+                        10L,
+                        outsider
+                );
 
-        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertEquals(
+                HttpStatus.NOT_FOUND,
+                response.getStatusCode()
+        );
+
         assertNull(response.getBody());
+
+        verify(walletService).findAccessibleById(
+                10L,
+                outsider
+        );
     }
 }

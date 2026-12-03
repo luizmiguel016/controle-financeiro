@@ -30,13 +30,12 @@ public class WalletController {
     private final WalletService walletService;
 
     public WalletController(WalletService walletService) {
+
         this.walletService = walletService;
     }
 
     @PostMapping
-    public ResponseEntity<WalletResponseDTO> create(
-            @Valid @RequestBody WalletCreationDTO request,
-            @AuthenticationPrincipal User owner) {
+    public ResponseEntity<WalletResponseDTO> create(@Valid @RequestBody WalletCreationDTO request, @AuthenticationPrincipal User owner) {
 
         WalletResponseDTO response = walletService.create(request, owner);
 
@@ -46,18 +45,17 @@ public class WalletController {
     }
 
     @GetMapping
-    public ResponseEntity<List<WalletResponseDTO>> list(
-            @AuthenticationPrincipal User owner) {
+    public ResponseEntity<List<WalletResponseDTO>> list(@AuthenticationPrincipal User requester) {
 
-        List<WalletResponseDTO> response = walletService.listOwned(owner);
+        List<WalletResponseDTO> response = walletService.listAccessible(requester);
 
         return ResponseEntity.ok(response);
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<WalletResponseDTO> findById(@PathVariable Long id, @AuthenticationPrincipal User owner) {
+    public ResponseEntity<WalletResponseDTO> findById(@PathVariable Long id, @AuthenticationPrincipal User requester) {
 
-        Optional<WalletResponseDTO> response = walletService.findOwnedById(id, owner);
+        Optional<WalletResponseDTO> response = walletService.findAccessibleById(id, requester);
 
         if (response.isEmpty()) {
             return ResponseEntity.notFound().build();
@@ -67,10 +65,7 @@ public class WalletController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<WalletResponseDTO> update(
-            @PathVariable Long id,
-            @Valid @RequestBody WalletUpdateDTO request,
-            @AuthenticationPrincipal User owner) {
+    public ResponseEntity<WalletResponseDTO> update(@PathVariable Long id, @Valid @RequestBody WalletUpdateDTO request, @AuthenticationPrincipal User owner) {
 
         Optional<WalletResponseDTO> response = walletService.updateOwned(id, request, owner);
 

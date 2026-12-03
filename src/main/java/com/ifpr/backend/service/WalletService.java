@@ -1,4 +1,3 @@
-
 package com.ifpr.backend.service;
 
 import java.time.LocalDateTime;
@@ -50,26 +49,26 @@ public class WalletService {
 
         walletMemberRepository.save(membership);
 
-        return new WalletResponseDTO(
-                savedWallet.getId(),
-                savedWallet.getName(),
-                owner.getId(),
-                savedWallet.getCreatedAt()
-        );
+        return toResponse(savedWallet);
     }
 
     @Transactional(readOnly = true)
     public List<WalletResponseDTO> listOwned(User owner) {
 
-        List<Wallet> wallets = walletRepository.findByOwner_Id(owner.getId());
+        return walletRepository.findByOwner_Id(owner.getId())
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
 
-        return wallets.stream()
-                .map(wallet -> new WalletResponseDTO(
-                        wallet.getId(),
-                        wallet.getName(),
-                        owner.getId(),
-                        wallet.getCreatedAt()
-                ))
+    @Transactional(readOnly = true)
+    public List<WalletResponseDTO> listAccessible(User requester) {
+
+        List<WalletMember> memberships = walletMemberRepository.findAccessibleByUserId(requester.getId());
+
+        return memberships.stream()
+                .map(WalletMember::getWallet)
+                .map(this::toResponse)
                 .toList();
     }
 
@@ -78,12 +77,19 @@ public class WalletService {
 
         return walletRepository
                 .findByIdAndOwner_Id(id, owner.getId())
-                .map(wallet -> new WalletResponseDTO(
-                        wallet.getId(),
-                        wallet.getName(),
-                        owner.getId(),
-                        wallet.getCreatedAt()
-                ));
+                .map(this::toResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public Optional<WalletResponseDTO> findAccessibleById(Long id, User requester) {
+
+        return walletMemberRepository
+                .findByWallet_IdAndUser_Id(
+                        id,
+                        requester.getId()
+                )
+                .map(WalletMember::getWallet)
+                .map(this::toResponse);
     }
 
     @Transactional
@@ -95,28 +101,30 @@ public class WalletService {
 
                     wallet.setName(dto.name().trim());
 
-                    Wallet updatedWallet = walletRepository.save(wallet);
+                    Wallet updatedWallet =
+                            walletRepository.save(wallet);
 
-                    return new WalletResponseDTO(
-                            updatedWallet.getId(),
-                            updatedWallet.getName(),
-                            owner.getId(),
-                            updatedWallet.getCreatedAt()
-                    );
+                    return toResponse(updatedWallet);
                 });
     }
 
     @Transactional
     public boolean deleteOwned(Long id, User owner) {
 
-        Optional<Wallet> wallet = walletRepository.findByIdAndOwner_Id(id, owner.getId());
+        Optional<Wallet> wallet =
+                walletRepository.findByIdAndOwner_Id(
+                        id,
+                        owner.getId()
+                );
 
         if (wallet.isEmpty()) {
             return false;
         }
 
         if (walletRepository.hasTransactions(id)) {
-            throw new ConflictException("Não é possível excluir uma carteira que possui transações");
+            throw new ConflictException(
+                    "Não é possível excluir uma carteira que possui transações"
+            );
         }
 
         walletMemberRepository.deleteByWallet_Id(id);
@@ -125,5 +133,15 @@ public class WalletService {
         walletRepository.delete(wallet.get());
 
         return true;
+    }
+
+    private WalletResponseDTO toResponse(Wallet wallet) {
+
+        return new WalletResponseDTO(
+                wallet.getId(),
+                wallet.getName(),
+                wallet.getOwner().getId(),
+                wallet.getCreatedAt()
+        );
     }
 }
