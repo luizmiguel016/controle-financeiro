@@ -124,3 +124,62 @@ export async function createCategory(
     throw new Error('Não foi possível criar a categoria. Tente novamente.')
   }
 }
+
+export async function updateCategory(
+  categoryId: number,
+  name: string,
+  type: TransactionType,
+  signal?: AbortSignal,
+): Promise<void> {
+  const token = getAccessToken()
+
+  if (!token) {
+    throw new CategorySessionExpiredError()
+  }
+
+  let response: Response
+
+  try {
+    response = await fetch(`${API_BASE_URL}/${categoryId}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        name: name.trim(),
+        type,
+      }),
+      signal,
+    })
+  } catch {
+    throw new Error('Não foi possível conectar ao servidor. Tente novamente.')
+  }
+
+  if (response.status === 401) {
+    throw new CategorySessionExpiredError()
+  }
+
+  if (response.status === 403 || response.status === 404) {
+    throw new Error('Categoria indisponível ou sem permissão de acesso.')
+  }
+
+  if (response.status === 400 || response.status === 409 || response.status === 422) {
+    const errorBody: unknown = await response.json().catch(() => null)
+
+    if (
+      typeof errorBody === 'object' &&
+      errorBody !== null &&
+      'message' in errorBody &&
+      typeof errorBody.message === 'string'
+    ) {
+      throw new Error(errorBody.message)
+    }
+
+    throw new Error('Verifique os dados informados.')
+  }
+
+  if (response.status !== 200) {
+    throw new Error('Não foi possível atualizar a categoria. Tente novamente.')
+  }
+}

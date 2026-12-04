@@ -112,6 +112,7 @@
 }
 
 .category-item-name {
+  flex: 1;
   min-width: 0;
 
   color: var(--text-primary);
@@ -438,6 +439,69 @@
 
 .categories-success {
   margin-bottom: 24px;
+}
+
+/* Botão de edição da categoria */
+
+.category-edit-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  width: 36px;
+  height: 36px;
+
+  padding: 0;
+
+  border: 1px solid transparent;
+  border-radius: 8px;
+
+  color: var(--text-secondary);
+  background: transparent;
+
+  cursor: pointer;
+
+  transition:
+    color 0.2s ease,
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.category-edit-button svg {
+  width: 18px;
+  height: 18px;
+}
+
+.category-edit-button:hover:not(:disabled) {
+  border-color: #d5e9df;
+
+  color: var(--emerald);
+  background: #e5f6ed;
+}
+
+.category-edit-button:focus-visible {
+  outline: 2px solid var(--emerald);
+  outline-offset: 2px;
+}
+
+.category-edit-button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+@media (max-width: 640px) {
+  .category-edit-button {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .category-edit-button {
+    transition: none;
+  }
 }
 
 /* Responsividade */
