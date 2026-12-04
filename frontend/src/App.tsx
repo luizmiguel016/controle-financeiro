@@ -6,6 +6,7 @@ import {
   Route,
   Routes,
   useNavigate,
+  useLocation,
 } from 'react-router'
 
 import BrandLogo from './components/BrandLogo'
@@ -101,6 +102,12 @@ function LoginPage() {
 
   const navigate = useNavigate()
 
+  const location = useLocation()
+
+  const [registrationSuccess, setRegistrationSuccess] = useState(
+    () => location.state?.registrationSuccess === true,
+  )
+
   useEffect(() => {
     document.title = 'Entrar | FinLM'
   }, [])
@@ -119,6 +126,7 @@ function LoginPage() {
     const email = String(formData.get('email') ?? '')
     const password = String(formData.get('password') ?? '')
 
+    setRegistrationSuccess(false)
     setFormError(null)
     setIsSubmitting(true)
 
@@ -150,6 +158,12 @@ function LoginPage() {
         onSubmit={handleSubmit}
         aria-busy={isSubmitting}
       >
+        {registrationSuccess && (
+          <p className="auth-form-success" role="status">
+            Conta criada com sucesso! Entre com seu e-mail e senha.
+          </p>
+        )}
+        
         <div className="form-field">
           <label htmlFor="email">E-mail</label>
 

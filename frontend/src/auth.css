@@ -11,6 +11,19 @@
   line-height: 1.6;
 }
 
+.auth-form-success {
+  padding: 13px 15px;
+
+  border: 1px solid #b6ddc8;
+  border-radius: var(--radius);
+
+  background: #edf8f1;
+  color: #236342;
+
+  font-size: 14px;
+  line-height: 1.6;
+}
+
 .login-button:disabled {
   opacity: 0.7;
   cursor: wait;

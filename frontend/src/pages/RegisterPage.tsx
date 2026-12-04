@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
+import { register } from '../services/authService'
+
 import './RegisterPage.css'
 
 interface PasswordToggleProps {
@@ -66,14 +68,25 @@ export default function RegisterPage() {
   const [confirmation, setConfirmation] = useState('')
   const [confirmationError, setConfirmationError] = useState('')
 
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const navigate = useNavigate()
+
   const confirmationRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     document.title = 'Criar conta | FinLM'
   }, [])
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+
+    if (isSubmitting) {
+      return
+    }
+
+    setFormError(null)
 
     if (password !== confirmation) {
       setConfirmationError('As senhas não coincidem.')
@@ -82,6 +95,32 @@ export default function RegisterPage() {
     }
 
     setConfirmationError('')
+
+    const formData = new FormData(event.currentTarget)
+
+    const name = String(formData.get('name') ?? '')
+    const email = String(formData.get('email') ?? '')
+
+    setIsSubmitting(true)
+
+    try {
+      await register({
+        name,
+        email,
+        password,
+      })
+
+      navigate('/login', {
+        replace: true,
+        state: {
+          registrationSuccess: true,
+        },
+      })
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Não foi possível criar sua conta.',)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
@@ -94,7 +133,9 @@ export default function RegisterPage() {
       <form
         className="login-form register-form"
         onSubmit={handleSubmit}
+        aria-busy={isSubmitting}
       >
+
         <div className="form-field">
           <label htmlFor="register-name">Nome completo</label>
 
@@ -201,8 +242,18 @@ export default function RegisterPage() {
           )}
         </div>
 
-        <button className="login-button" type="submit">
-          Criar conta
+        {formError && (
+          <p className="auth-form-error" role="alert">
+            {formError}
+          </p>
+        )}
+
+        <button
+          className="login-button"
+          type="submit"
+          disabled={isSubmitting}
+        >
+          {isSubmitting ? 'Criando conta...' : 'Criar conta'}
         </button>
       </form>
 
