@@ -9,6 +9,13 @@ export interface Wallet {
   createdAt: string
 }
 
+export interface WalletSummary {
+  walletId: number
+  totalIncome: number
+  totalExpense: number
+  balance: number
+}
+
 export class WalletSessionExpiredError extends Error {
   constructor() {
     super('Sua sessão expirou. Entre novamente.')
@@ -123,5 +130,60 @@ export async function createWallet(
 
   if (response.status !== 201) {
     throw new Error('Não foi possível criar a carteira. Tente novamente.')
+  }
+}
+
+export async function getWalletSummary(
+  walletId: number,
+  signal?: AbortSignal,
+): Promise<WalletSummary> {
+  const token = getAccessToken()
+
+  if (!token) {
+    throw new WalletSessionExpiredError()
+  }
+
+  let response: Response
+
+  try {
+    response = await fetch(`${API_BASE_URL}/${walletId}/summary`, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      cache: 'no-store',
+      signal,
+    })
+  } catch {
+    throw new Error('Não foi possível conectar ao servidor. Tente novamente.')
+  }
+
+  if (response.status === 401) {
+    throw new WalletSessionExpiredError()
+  }
+
+  if (response.status === 403 || response.status === 404) {
+    throw new Error('Carteira indisponível ou sem permissão de acesso.')
+  }
+
+  if (!response.ok) {
+    throw new Error('Não foi possível carregar o resumo financeiro.')
+  }
+
+  const data: unknown = await response.json()
+
+  if (typeof data !== 'object' || data === null || !('walletId' in data) || data.walletId !== walletId || !('totalIncome' in data) || 
+    typeof data.totalIncome !== 'number' || !Number.isFinite(data.totalIncome) || !('totalExpense' in data) || 
+    typeof data.totalExpense !== 'number' || !Number.isFinite(data.totalExpense) || !('balance' in data) || 
+    typeof data.balance !== 'number' || !Number.isFinite(data.balance)
+  ) {
+    throw new Error('O servidor retornou um resumo financeiro inválido.')
+  }
+
+  return {
+    walletId: data.walletId,
+    totalIncome: data.totalIncome,
+    totalExpense: data.totalExpense,
+    balance: data.balance,
   }
 }
