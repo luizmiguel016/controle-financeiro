@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 
 import { clearSession } from '../services/authService'
-import { createCategory, updateCategory, listCategories, CategorySessionExpiredError, type Category, type TransactionType, } from '../services/categoryService'
+import { createCategory, updateCategory, deleteCategory, listCategories, CategorySessionExpiredError, type Category, type TransactionType, } from '../services/categoryService'
 
 import './CategoriesPage.css'
 
@@ -13,7 +13,8 @@ interface CategoryGroupProps {
   type: TransactionType
   categories: Category[]
   onEdit: (category: Category) => void
-  editDisabled: boolean
+  onDelete: (category: Category) => void
+  actionsDisabled: boolean
 }
 
 function CategoryIcon({ type }: { type: TransactionType }) {
@@ -41,7 +42,8 @@ function CategoryGroup({
   type,
   categories,
   onEdit,
-  editDisabled,
+  onDelete,
+  actionsDisabled,
 }: CategoryGroupProps) {
   const groupClass = type === 'INCOME' ? 'income' : 'expense'
 
@@ -95,7 +97,7 @@ function CategoryGroup({
               <button
                 className="category-edit-button"
                 type="button"
-                disabled={editDisabled}
+                disabled={actionsDisabled}
                 onClick={() => onEdit(category)}
                 aria-label={`Editar categoria ${category.name}`}
                 title="Editar categoria"
@@ -113,6 +115,30 @@ function CategoryGroup({
                   <path d="M16.5 3.5A2.12 2.12 0 0 1 19.5 6.5L9 17L5 18L6 14Z" />
                 </svg>
               </button>
+
+              <button
+                className="category-edit-button category-delete-button"
+                type="button"
+                disabled={actionsDisabled}
+                onClick={() => onDelete(category)}
+                aria-label={`Excluir categoria ${category.name}`}
+                title="Excluir categoria"
+              >
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 6H21" />
+                  <path d="M8 6V4H16V6" />
+                  <path d="M5 6L6 20H18L19 6" />
+                  <path d="M10 10V16M14 10V16" />
+                </svg>
+              </button>
             </li>
           ))}
         </ul>
@@ -126,7 +152,6 @@ export default function CategoriesPage() {
   const [status, setStatus] = useState<CategoriesStatus>('loading')
   const [errorMessage, setErrorMessage] = useState('')
   const [attempt, setAttempt] = useState(0)
-
   const [isFormOpen, setIsFormOpen] = useState(false)
   const [editingCategoryId, setEditingCategoryId] = useState<number | null>(null)
   const [categoryName, setCategoryName] = useState('')
@@ -134,13 +159,19 @@ export default function CategoriesPage() {
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [formError, setFormError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
+  const [deleteTarget, setDeleteTarget] = useState<Category | null>(null)
+  const [deleteError, setDeleteError] = useState('')
 
   const nameInputRef = useRef<HTMLInputElement>(null)
   const submissionControllerRef = useRef<AbortController | null>(null)
 
+  const deleteCancelRef = useRef<HTMLButtonElement>(null)
+
   const navigate = useNavigate()
 
   const isEditing = editingCategoryId !== null
+
+  const actionsDisabled = isFormOpen || deleteTarget !== null || isSubmitting
 
   useEffect(() => {
     document.title = 'Categorias | FinLM'
@@ -151,6 +182,12 @@ export default function CategoriesPage() {
       nameInputRef.current?.focus()
     }
   }, [isFormOpen])
+
+  useEffect(() => {
+    if (deleteTarget !== null) {
+      deleteCancelRef.current?.focus()
+    }
+  }, [deleteTarget])
 
   useEffect(() => {
     return () => {
@@ -210,6 +247,10 @@ export default function CategoriesPage() {
   }
 
   function handleOpenCreateForm() {
+    if (actionsDisabled || submissionControllerRef.current) {
+      return
+    }
+
     setEditingCategoryId(null)
     setCategoryName('')
     setCategoryType('')
@@ -219,7 +260,7 @@ export default function CategoriesPage() {
   }
 
   function handleOpenEditForm(category: Category) {
-    if (isFormOpen || submissionControllerRef.current) {
+    if (actionsDisabled || submissionControllerRef.current) {
       return
     }
 
@@ -333,6 +374,70 @@ export default function CategoriesPage() {
     }
   }
 
+  function handleOpenDeleteConfirmation(category: Category) {
+    if (actionsDisabled || submissionControllerRef.current) {
+      return
+    }
+
+    setDeleteTarget(category)
+    setDeleteError('')
+    setSuccessMessage('')
+  }
+
+  function handleCancelDelete() {
+    if (submissionControllerRef.current) {
+      return
+    }
+
+    setDeleteTarget(null)
+    setDeleteError('')
+  }
+
+  async function handleDeleteCategory() {
+    if (!deleteTarget || submissionControllerRef.current) {
+      return
+    }
+
+    setDeleteError('')
+    setSuccessMessage('')
+
+    const controller = new AbortController()
+
+    submissionControllerRef.current = controller
+    setIsSubmitting(true)
+
+    try {
+      await deleteCategory(deleteTarget.id, controller.signal,)
+
+      if (controller.signal.aborted) {
+        return
+      }
+
+      setDeleteTarget(null)
+      setSuccessMessage('Categoria excluída com sucesso!')
+
+      handleRetry()
+    } catch (error: unknown) {
+      if (controller.signal.aborted) {
+        return
+      }
+
+      if (error instanceof CategorySessionExpiredError) {
+        clearSession()
+        navigate('/login', { replace: true })
+        return
+      }
+
+      setDeleteError(error instanceof Error ? error.message : 'Não foi possível excluir a categoria.',)
+    } finally {
+      submissionControllerRef.current = null
+
+      if (!controller.signal.aborted) {
+        setIsSubmitting(false)
+      }
+    }
+  }
+
   return (
     <div className="categories-page">
       <div className="dashboard-heading">
@@ -345,7 +450,7 @@ export default function CategoriesPage() {
           </p>
         </div>
 
-        {status === 'success' && !isFormOpen && (
+        {status === 'success' && !actionsDisabled && (
           <button
             className="categories-primary-button"
             type="button"
@@ -371,6 +476,76 @@ export default function CategoriesPage() {
         <p className="auth-form-success categories-success" role="status">
           {successMessage}
         </p>
+      )}
+
+      {deleteTarget && (
+        <section
+          className="category-create-panel category-delete-panel"
+          aria-labelledby="category-delete-title"
+          aria-busy={isSubmitting}
+        >
+          <div className="category-delete-icon">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 6H21" />
+              <path d="M8 6V4H16V6" />
+              <path d="M5 6L6 20H18L19 6" />
+              <path d="M10 10V16M14 10V16" />
+            </svg>
+          </div>
+
+          <div className="category-create-heading">
+            <h2 id="category-delete-title">
+              Excluir categoria?
+            </h2>
+
+            <p>
+              Tem certeza de que deseja excluir a categoria{' '}
+              <strong>{deleteTarget.name}</strong>?
+              Essa ação não poderá ser desfeita.
+            </p>
+          </div>
+
+          <p className="category-delete-warning">
+            Categorias vinculadas a transações não podem ser excluídas.
+          </p>
+
+          {deleteError && (
+            <p className="auth-form-error" role="alert">
+              {deleteError}
+            </p>
+          )}
+
+          <div className="category-form-actions">
+            <button
+              ref={deleteCancelRef}
+              className="categories-secondary-button"
+              type="button"
+              disabled={isSubmitting}
+              onClick={handleCancelDelete}
+            >
+              Cancelar
+            </button>
+
+            <button
+              className="categories-primary-button categories-danger-button"
+              type="button"
+              disabled={isSubmitting}
+              onClick={handleDeleteCategory}
+            >
+              {isSubmitting
+                ? 'Excluindo categoria...'
+                : 'Excluir categoria'}
+            </button>
+          </div>
+        </section>
       )}
 
       {isFormOpen && (
@@ -557,7 +732,8 @@ export default function CategoriesPage() {
               type="INCOME"
               categories={incomeCategories}
               onEdit={handleOpenEditForm}
-              editDisabled={isFormOpen || isSubmitting}
+              onDelete={handleOpenDeleteConfirmation}
+              actionsDisabled={actionsDisabled}
             />
 
             <CategoryGroup
@@ -565,7 +741,8 @@ export default function CategoriesPage() {
               type="EXPENSE"
               categories={expenseCategories}
               onEdit={handleOpenEditForm}
-              editDisabled={isFormOpen || isSubmitting}
+              onDelete={handleOpenDeleteConfirmation}
+              actionsDisabled={actionsDisabled}
             />
           </div>
         </>

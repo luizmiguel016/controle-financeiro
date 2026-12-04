@@ -491,6 +491,86 @@
   cursor: not-allowed;
 }
 
+.category-delete-button {
+  color: #c45454;
+}
+
+.category-delete-button:hover:not(:disabled) {
+  border-color: #efc5c5;
+
+  color: #a42d2d;
+  background: #fff0ed;
+}
+
+.category-delete-button:focus-visible {
+  outline-color: #c45454;
+}
+
+/* Painel de confirmação de exclusão */
+
+.category-delete-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+
+  border-color: #efc5c5;
+}
+
+.category-delete-panel .category-create-heading {
+  margin-bottom: 0;
+}
+
+.category-delete-panel .category-create-heading p {
+  overflow-wrap: anywhere;
+}
+
+.category-delete-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 48px;
+  height: 48px;
+
+  border-radius: 12px;
+
+  color: #c45454;
+  background: #fff0ed;
+}
+
+.category-delete-icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.category-delete-warning {
+  padding: 12px 14px;
+
+  border: 1px solid #efc5c5;
+  border-radius: 9px;
+
+  color: #a42d2d;
+  background: #fff3f2;
+
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+/* Botão de confirmação */
+
+.categories-danger-button {
+  color: #ffffff;
+  background: #b93838;
+}
+
+.categories-danger-button:hover:not(:disabled) {
+  background: #a42d2d;
+}
+
+.categories-danger-button:focus-visible {
+  outline-color: #c45454;
+}
+
 @media (max-width: 640px) {
   .category-edit-button {
     width: 44px;
