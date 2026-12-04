@@ -12,6 +12,7 @@ import {
 import BrandLogo from './components/BrandLogo'
 import AppLayout from './layouts/AppLayout'
 import DashboardPage from './pages/DashboardPage'
+import WalletsPage from './pages/WalletsPage'
 import RegisterPage from './pages/RegisterPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -163,7 +164,7 @@ function LoginPage() {
             Conta criada com sucesso! Entre com seu e-mail e senha.
           </p>
         )}
-        
+
         <div className="form-field">
           <label htmlFor="email">E-mail</label>
 
@@ -326,6 +327,11 @@ function App() {
         <Route
           path="dashboard"
           element={<DashboardPage />}
+        />
+
+        <Route
+          path="wallets"
+          element={<WalletsPage />}
         />
       </Route>
 

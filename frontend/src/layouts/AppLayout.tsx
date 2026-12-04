@@ -160,6 +160,30 @@ export default function AppLayout() {
 
             <span>Visão geral</span>
           </NavLink>
+
+          <NavLink
+            to="/app/wallets"
+            className={({ isActive }) =>
+              `app-nav-link${isActive ? ' is-active' : ''}`
+            }
+            onClick={() => setMenuOpen(false)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="6" width="18" height="14" rx="2" />
+              <path d="M3 10H21M7 6V4H18" />
+              <path d="M16 15H18" />
+            </svg>
+
+            <span>Carteiras</span>
+          </NavLink>
         </nav>
 
         <div className="app-sidebar-footer">

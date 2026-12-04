@@ -1,0 +1,71 @@
+import { getAccessToken } from './authService'
+
+const API_BASE_URL = '/api/v1/wallets'
+
+export interface Wallet {
+  id: number
+  name: string
+  ownerId: number
+  createdAt: string
+}
+
+export class WalletSessionExpiredError extends Error {
+  constructor() {
+    super('Sua sessão expirou. Entre novamente.')
+    this.name = 'WalletSessionExpiredError'
+  }
+}
+
+function isWallet(value: unknown): value is Wallet {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'id' in value &&
+    typeof value.id === 'number' &&
+    'name' in value &&
+    typeof value.name === 'string' &&
+    'ownerId' in value &&
+    typeof value.ownerId === 'number' &&
+    'createdAt' in value &&
+    typeof value.createdAt === 'string'
+  )
+}
+
+export async function listWallets(
+  signal?: AbortSignal,
+): Promise<Wallet[]> {
+  const token = getAccessToken()
+
+  if (!token) {
+    throw new WalletSessionExpiredError()
+  }
+
+  const response = await fetch(API_BASE_URL, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+    },
+    cache: 'no-store',
+    signal,
+  })
+
+  if (response.status === 401) {
+    throw new WalletSessionExpiredError()
+  }
+
+  if (response.status === 403) {
+    throw new Error('Você não possui permissão para acessar suas carteiras.')
+  }
+
+  if (!response.ok) {
+    throw new Error('Não foi possível carregar suas carteiras.')
+  }
+
+  const data: unknown = await response.json()
+
+  if (!Array.isArray(data) || !data.every(isWallet)) {
+    throw new Error('O servidor retornou uma resposta inválida.')
+  }
+
+  return data
+}
