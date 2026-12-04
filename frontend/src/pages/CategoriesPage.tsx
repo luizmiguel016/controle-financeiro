@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 
 import { clearSession } from '../services/authService'
-import { listCategories, CategorySessionExpiredError, type Category, type TransactionType, } from '../services/categoryService'
+import { createCategory, listCategories, CategorySessionExpiredError, type Category, type TransactionType, } from '../services/categoryService'
 
 import './CategoriesPage.css'
 
@@ -101,10 +101,32 @@ export default function CategoriesPage() {
   const [errorMessage, setErrorMessage] = useState('')
   const [attempt, setAttempt] = useState(0)
 
+  const [isCreateFormOpen, setIsCreateFormOpen] = useState(false)
+  const [categoryName, setCategoryName] = useState('')
+  const [categoryType, setCategoryType] = useState<TransactionType | ''>('')
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [createError, setCreateError] = useState('')
+  const [successMessage, setSuccessMessage] = useState('')
+
+  const nameInputRef = useRef<HTMLInputElement>(null)
+  const creationControllerRef = useRef<AbortController | null>(null)
+
   const navigate = useNavigate()
 
   useEffect(() => {
     document.title = 'Categorias | FinLM'
+  }, [])
+
+  useEffect(() => {
+    if (isCreateFormOpen) {
+      nameInputRef.current?.focus()
+    }
+  }, [isCreateFormOpen])
+
+  useEffect(() => {
+    return () => {
+      creationControllerRef.current?.abort()
+    }
   }, [])
 
   useEffect(() => {
@@ -158,6 +180,92 @@ export default function CategoriesPage() {
     setAttempt(value => value + 1)
   }
 
+  function handleOpenCreateForm() {
+  setCategoryName('')
+  setCategoryType('')
+  setCreateError('')
+  setSuccessMessage('')
+  setIsCreateFormOpen(true)
+}
+
+function handleCancelCreateForm() {
+  if (creationControllerRef.current) {
+    return
+  }
+
+  setCategoryName('')
+  setCategoryType('')
+  setCreateError('')
+  setIsCreateFormOpen(false)
+}
+
+async function handleCreateCategory(event: FormEvent<HTMLFormElement>) {
+  event.preventDefault()
+
+  if (creationControllerRef.current) {
+    return
+  }
+
+  const name = categoryName.trim()
+
+  setCreateError('')
+  setSuccessMessage('')
+
+  if (!name) {
+    setCreateError('O nome da categoria é obrigatório.')
+    nameInputRef.current?.focus()
+    return
+  }
+
+  if (name.length > 80) {
+    setCreateError('O nome da categoria deve ter no máximo 80 caracteres.')
+    return
+  }
+
+  if (categoryType !== 'INCOME' && categoryType !== 'EXPENSE') {
+    setCreateError('Selecione o tipo da categoria.')
+    return
+  }
+
+  const controller = new AbortController()
+
+  creationControllerRef.current = controller
+  setIsSubmitting(true)
+
+  try {
+    await createCategory(name, categoryType, controller.signal)
+
+    if (controller.signal.aborted) {
+      return
+    }
+
+    setCategoryName('')
+    setCategoryType('')
+    setIsCreateFormOpen(false)
+    setSuccessMessage('Categoria criada com sucesso!')
+
+    handleRetry()
+  } catch (error: unknown) {
+    if (controller.signal.aborted) {
+      return
+    }
+
+    if (error instanceof CategorySessionExpiredError) {
+      clearSession()
+      navigate('/login', { replace: true })
+      return
+    }
+
+    setCreateError(error instanceof Error ? error.message : 'Não foi possível criar a categoria.', )
+  } finally {
+    creationControllerRef.current = null
+
+    if (!controller.signal.aborted) {
+      setIsSubmitting(false)
+    }
+  }
+}
+
   return (
     <div className="categories-page">
       <div className="dashboard-heading">
@@ -169,7 +277,160 @@ export default function CategoriesPage() {
             em categorias de receitas e despesas.
           </p>
         </div>
+
+        {status === 'success' && !isCreateFormOpen && (
+          <button
+            className="categories-primary-button"
+            type="button"
+            onClick={handleOpenCreateForm}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5V19M5 12H19" />
+            </svg>
+
+            <span>Nova categoria</span>
+          </button>
+        )}
       </div>
+
+      {successMessage && (
+        <p className="auth-form-success categories-success" role="status">
+          {successMessage}
+        </p>
+      )}
+
+      {isCreateFormOpen && (
+        <section
+          className="category-create-panel"
+          aria-labelledby="category-create-title"
+        >
+          <div className="category-create-heading">
+            <h2 id="category-create-title">Criar categoria</h2>
+
+            <p>
+              Classifique suas movimentações financeiras.
+            </p>
+          </div>
+
+          <form
+            className="category-create-form"
+            onSubmit={handleCreateCategory}
+            aria-busy={isSubmitting}
+          >
+            <div className="form-field">
+              <label htmlFor="category-name">
+                Nome da categoria
+              </label>
+
+              <input
+                ref={nameInputRef}
+                id="category-name"
+                name="name"
+                type="text"
+                placeholder={
+                  categoryType === 'INCOME'
+                    ? 'Ex.: Salário'
+                    : categoryType === 'EXPENSE'
+                      ? 'Ex.: Alimentação'
+                      : 'Digite o nome da categoria'
+                }
+                value={categoryName}
+                maxLength={80}
+                disabled={isSubmitting}
+                required
+                aria-describedby="category-name-hint"
+                onChange={event => {
+                  setCategoryName(event.target.value)
+                  setCreateError('')
+                }}
+              />
+
+              <p className="category-input-hint" id="category-name-hint">
+                Até 80 caracteres.
+              </p>
+            </div>
+
+            <fieldset
+              className="category-type-field"
+              disabled={isSubmitting}
+            >
+              <legend>Tipo de categoria</legend>
+
+              <div className="category-type-options">
+                <label className="category-type-option category-type-option--income">
+                  <input
+                    type="radio"
+                    name="type"
+                    value="INCOME"
+                    checked={categoryType === 'INCOME'}
+                    onChange={() => {
+                      setCategoryType('INCOME')
+                      setCreateError('')
+                    }}
+                    required
+                  />
+
+                  <span className="category-type-content">
+                    <CategoryIcon type="INCOME" />
+                    <span>Receita</span>
+                  </span>
+                </label>
+
+                <label className="category-type-option category-type-option--expense">
+                  <input
+                    type="radio"
+                    name="type"
+                    value="EXPENSE"
+                    checked={categoryType === 'EXPENSE'}
+                    onChange={() => {
+                      setCategoryType('EXPENSE')
+                      setCreateError('')
+                    }}
+                    required
+                  />
+
+                  <span className="category-type-content">
+                    <CategoryIcon type="EXPENSE" />
+                    <span>Despesa</span>
+                  </span>
+                </label>
+              </div>
+            </fieldset>
+
+            {createError && (
+              <p className="auth-form-error" role="alert">
+                {createError}
+              </p>
+            )}
+
+            <div className="category-form-actions">
+              <button
+                className="categories-secondary-button"
+                type="button"
+                disabled={isSubmitting}
+                onClick={handleCancelCreateForm}
+              >
+                Cancelar
+              </button>
+
+              <button
+                className="categories-primary-button"
+                type="submit"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? 'Criando categoria...' : 'Criar categoria'}
+              </button>
+            </div>
+          </form>
+        </section>
+      )}
 
       {status === 'loading' && (
         <div className="categories-state" role="status">
