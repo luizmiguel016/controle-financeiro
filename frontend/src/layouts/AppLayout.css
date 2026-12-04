@@ -159,6 +159,29 @@
   outline-offset: 2px;
 }
 
+.app-sidebar-footer {
+  flex-shrink: 0;
+  padding: 12px;
+
+  border-top: 1px solid rgba(220, 229, 238, 0.12);
+}
+
+.app-logout-button {
+  width: 100%;
+
+  border: 0;
+  background: transparent;
+
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.app-logout-button:hover {
+  color: #fff;
+  background: var(--navy-light);
+}
+
 .app-backdrop {
   position: fixed;
   inset: 0;

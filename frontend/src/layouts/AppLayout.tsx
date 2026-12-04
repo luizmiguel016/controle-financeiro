@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { NavLink, Outlet } from 'react-router'
+import { NavLink, Outlet, useNavigate } from 'react-router'
+import { clearSession } from '../services/authService'
 
 import BrandLogo from '../components/BrandLogo'
 
@@ -8,6 +9,8 @@ import './AppLayout.css'
 export default function AppLayout() {
   const [menuOpen, setMenuOpen] = useState(false)
 
+  const navigate = useNavigate()
+
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const closeButtonRef = useRef<HTMLButtonElement>(null)
   const sidebarRef = useRef<HTMLElement>(null)
@@ -15,6 +18,13 @@ export default function AppLayout() {
   function closeMenu() {
     setMenuOpen(false)
     menuButtonRef.current?.focus()
+  }
+
+  function handleLogout() {
+    clearSession()
+    setMenuOpen(false)
+
+    navigate('/login', { replace: true })
   }
 
   useEffect(() => {
@@ -151,6 +161,30 @@ export default function AppLayout() {
             <span>Visão geral</span>
           </NavLink>
         </nav>
+
+        <div className="app-sidebar-footer">
+          <button
+            className="app-nav-link app-logout-button"
+            type="button"
+            onClick={handleLogout}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M10 4H4V20H10" />
+              <path d="M9 12H21" />
+              <path d="M17 8L21 12L17 16" />
+            </svg>
+
+            <span>Sair</span>
+          </button>
+        </div>
       </aside>
 
       <div className="app-main">
