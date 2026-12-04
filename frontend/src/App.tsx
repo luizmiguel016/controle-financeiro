@@ -1,13 +1,24 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, Navigate, Outlet, Route, Routes } from 'react-router'
+import {
+  Link,
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+  useNavigate,
+} from 'react-router'
+
 import BrandLogo from './components/BrandLogo'
 import AppLayout from './layouts/AppLayout'
 import DashboardPage from './pages/DashboardPage'
 import RegisterPage from './pages/RegisterPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
+import ProtectedRoute from './components/ProtectedRoute'
 
+import { login } from './services/authService'
 
 import './App.css'
+import './auth.css'
 
 const features = [
   'Receitas e despesas em um só lugar',
@@ -75,6 +86,7 @@ function AuthLayout() {
           <div className="mobile-brand">
             <BrandLogo />
           </div>
+
           <Outlet />
         </div>
       </main>
@@ -84,23 +96,60 @@ function AuthLayout() {
 
 function LoginPage() {
   const [showPassword, setShowPassword] = useState(false)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [formError, setFormError] = useState<string | null>(null)
+
+  const navigate = useNavigate()
 
   useEffect(() => {
     document.title = 'Entrar | FinLM'
   }, [])
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(
+    event: FormEvent<HTMLFormElement>,
+  ) {
     event.preventDefault()
+
+    if (isSubmitting) {
+      return
+    }
+
+    const formData = new FormData(event.currentTarget)
+
+    const email = String(formData.get('email') ?? '')
+    const password = String(formData.get('password') ?? '')
+
+    setFormError(null)
+    setIsSubmitting(true)
+
+    try {
+      await login(email, password)
+
+      navigate('/app/dashboard', {
+        replace: true,
+      })
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : 'Não foi possível entrar na sua conta.',)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   return (
     <>
       <div className="login-heading">
         <h1>Entre na sua conta</h1>
-        <p>Acesse suas finanças com seu e-mail e senha.</p>
+
+        <p>
+          Acesse suas finanças com seu e-mail e senha.
+        </p>
       </div>
 
-      <form className="login-form" onSubmit={handleSubmit}>
+      <form
+        className="login-form"
+        onSubmit={handleSubmit}
+        aria-busy={isSubmitting}
+      >
         <div className="form-field">
           <label htmlFor="email">E-mail</label>
 
@@ -183,20 +232,34 @@ function LoginPage() {
           </div>
         </div>
 
-        <button className="login-button" type="submit">
-          <span>Entrar</span>
+        {formError && (
+          <p className="auth-form-error" role="alert">
+            {formError}
+          </p>
+        )}
 
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M5 12H19M13 6L19 12L13 18" />
-          </svg>
+        <button
+          className="login-button"
+          type="submit"
+          disabled={isSubmitting}
+        >
+          <span>
+            {isSubmitting ? 'Entrando...' : 'Entrar'}
+          </span>
+
+          {!isSubmitting && (
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M5 12H19M13 6L19 12L13 18" />
+            </svg>
+          )}
         </button>
       </form>
 
@@ -216,23 +279,42 @@ function App() {
           path="/"
           element={<Navigate to="/login" replace />}
         />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/cadastro" element={<RegisterPage />} />
+
+        <Route
+          path="/login"
+          element={<LoginPage />}
+        />
+
+        <Route
+          path="/cadastro"
+          element={<RegisterPage />}
+        />
+
         <Route
           path="/recuperar-senha"
           element={<ForgotPasswordPage />}
         />
       </Route>
-      <Route path="/app" element={<AppLayout />}>
+
+      <Route
+        path="/app"
+        element={
+          <ProtectedRoute>
+            <AppLayout />
+          </ProtectedRoute>
+        }
+      >
         <Route
           index
           element={<Navigate to="dashboard" replace />}
         />
+
         <Route
           path="dashboard"
           element={<DashboardPage />}
         />
       </Route>
+
       <Route
         path="*"
         element={<Navigate to="/login" replace />}
