@@ -6,6 +6,7 @@ import AppLayout from './layouts/AppLayout'
 import DashboardPage from './pages/DashboardPage'
 import WalletsPage from './pages/WalletsPage'
 import CategoriesPage from './pages/CategoriesPage'
+import TransactionsPage from './pages/TransactionsPage'
 import RegisterPage from './pages/RegisterPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -330,6 +331,11 @@ function App() {
         <Route
           path="categories"
           element={<CategoriesPage />}
+        />
+
+        <Route
+          path="transactions"
+          element={<TransactionsPage />}
         />
       </Route>
 

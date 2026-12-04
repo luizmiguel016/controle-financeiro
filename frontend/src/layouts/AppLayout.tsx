@@ -186,6 +186,29 @@ export default function AppLayout() {
           </NavLink>
 
           <NavLink
+            to="/app/transactions"
+            className={({ isActive }) =>
+              `app-nav-link${isActive ? ' is-active' : ''}`
+            }
+            onClick={() => setMenuOpen(false)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M4 7H20M16 3L20 7L16 11" />
+              <path d="M20 17H4M8 13L4 17L8 21" />
+            </svg>
+
+            <span>Transações</span>
+          </NavLink>
+
+          <NavLink
             to="/app/categories"
             className={({ isActive }) =>
               `app-nav-link${isActive ? ' is-active' : ''}`

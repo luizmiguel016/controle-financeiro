@@ -1,0 +1,123 @@
+import { getAccessToken } from './authService'
+import type { TransactionType } from './categoryService'
+
+const API_BASE_URL = '/api/v1/wallets'
+const PAGE_SIZE = 10
+
+export interface Transaction {
+  id: number
+  description: string
+  amount: number
+  type: TransactionType
+  transactionDate: string
+  walletId: number
+  categoryId: number
+  createdById: number
+  createdAt: string
+}
+
+export interface PagedTransactions {
+  content: Transaction[]
+  page: number
+  size: number
+  totalElements: number
+  totalPages: number
+  last: boolean
+}
+
+export class TransactionSessionExpiredError extends Error {
+  constructor() {
+    super('Sua sessão expirou. Entre novamente.')
+    this.name = 'TransactionSessionExpiredError'
+  }
+}
+
+function isTransaction(value: unknown): value is Transaction {
+  return (typeof value === 'object' && value !== null && 'id' in value && typeof value.id === 'number' && 'description' in value &&
+    typeof value.description === 'string' && 'amount' in value && typeof value.amount === 'number' && Number.isFinite(value.amount) &&
+    value.amount > 0 && 'type' in value && (value.type === 'INCOME' || value.type === 'EXPENSE') && 'transactionDate' in value &&
+    typeof value.transactionDate === 'string' && 'walletId' in value && typeof value.walletId === 'number' && 'categoryId' in value &&
+    typeof value.categoryId === 'number' && 'createdById' in value && typeof value.createdById === 'number' && 'createdAt' in value &&
+    typeof value.createdAt === 'string'
+  )
+}
+
+function isPagedTransactions(value: unknown): value is PagedTransactions {
+  return (typeof value === 'object' && value !== null && 'content' in value && Array.isArray(value.content) && 
+    value.content.every(isTransaction) && 'page' in value && typeof value.page === 'number' && Number.isSafeInteger(value.page) &&
+    value.page >= 0 && 'size' in value && typeof value.size === 'number' && Number.isSafeInteger(value.size) && value.size > 0 &&
+    'totalElements' in value && typeof value.totalElements === 'number' && Number.isSafeInteger(value.totalElements) &&
+    value.totalElements >= 0 && 'totalPages' in value && typeof value.totalPages === 'number' && 
+    Number.isSafeInteger(value.totalPages) && value.totalPages >= 0 && 'last' in value && typeof value.last === 'boolean'
+  )
+}
+
+export async function listTransactions(
+  walletId: number,
+  page: number,
+  signal?: AbortSignal,
+): Promise<PagedTransactions> {
+  const token = getAccessToken()
+
+  if (!token) {
+    throw new TransactionSessionExpiredError()
+  }
+
+  const params = new URLSearchParams({
+    page: String(page),
+    size: String(PAGE_SIZE),
+    sortBy: 'transactionDate',
+    direction: 'DESC',
+  })
+
+  let response: Response
+
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/${walletId}/transactions?${params.toString()}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cache: 'no-store',
+        signal,
+      },
+    )
+  } catch {
+    throw new Error('Não foi possível conectar ao servidor. Tente novamente.')
+  }
+
+  if (response.status === 401) {
+    throw new TransactionSessionExpiredError()
+  }
+
+  if (response.status === 403 || response.status === 404) {
+    throw new Error('Carteira indisponível ou sem permissão de acesso.')
+  }
+
+  if (response.status === 400 || response.status === 422) {
+    const errorBody: unknown = await response.json().catch(() => null)
+
+    if (typeof errorBody === 'object' && errorBody !== null && 'message' in errorBody && typeof errorBody.message === 'string'
+    ) {
+      throw new Error(errorBody.message)
+    }
+
+    throw new Error('Não foi possível consultar as transações informadas.')
+  }
+
+  if (!response.ok) {
+    throw new Error('Não foi possível carregar suas transações.')
+  }
+
+  const data: unknown = await response.json()
+
+  if (!isPagedTransactions(data) || data.page !== page || data.size !== PAGE_SIZE || 
+    data.content.some(transaction => transaction.walletId !== walletId)
+  ) {
+    throw new Error('O servidor retornou uma resposta inválida.')
+  }
+
+  return data
+}
