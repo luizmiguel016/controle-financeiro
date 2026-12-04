@@ -184,6 +184,29 @@ export default function AppLayout() {
 
             <span>Carteiras</span>
           </NavLink>
+
+          <NavLink
+            to="/app/categories"
+            className={({ isActive }) =>
+              `app-nav-link${isActive ? ' is-active' : ''}`
+            }
+            onClick={() => setMenuOpen(false)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 3H11L21 13L13 21L3 11V3Z" />
+              <circle cx="7.5" cy="7.5" r="1" />
+            </svg>
+
+            <span>Categorias</span>
+          </NavLink>
         </nav>
 
         <div className="app-sidebar-footer">

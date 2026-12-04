@@ -1,18 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import {
-  Link,
-  Navigate,
-  Outlet,
-  Route,
-  Routes,
-  useNavigate,
-  useLocation,
-} from 'react-router'
+import { Link, Navigate, Outlet, Route, Routes, useNavigate, useLocation, } from 'react-router'
 
 import BrandLogo from './components/BrandLogo'
 import AppLayout from './layouts/AppLayout'
 import DashboardPage from './pages/DashboardPage'
 import WalletsPage from './pages/WalletsPage'
+import CategoriesPage from './pages/CategoriesPage'
 import RegisterPage from './pages/RegisterPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -332,6 +325,11 @@ function App() {
         <Route
           path="wallets"
           element={<WalletsPage />}
+        />
+
+        <Route
+          path="categories"
+          element={<CategoriesPage />}
         />
       </Route>
 
