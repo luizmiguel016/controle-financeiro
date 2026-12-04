@@ -1,0 +1,196 @@
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, Outlet } from 'react-router'
+
+import BrandLogo from '../components/BrandLogo'
+
+import './AppLayout.css'
+
+export default function AppLayout() {
+  const [menuOpen, setMenuOpen] = useState(false)
+
+  const menuButtonRef = useRef<HTMLButtonElement>(null)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  const sidebarRef = useRef<HTMLElement>(null)
+
+  function closeMenu() {
+    setMenuOpen(false)
+    menuButtonRef.current?.focus()
+  }
+
+  useEffect(() => {
+    if (!menuOpen) {
+      return
+    }
+
+    const previousOverflow = document.body.style.overflow
+
+    document.body.style.overflow = 'hidden'
+    closeButtonRef.current?.focus()
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeMenu()
+        return
+      }
+
+      if (event.key !== 'Tab') {
+        return
+      }
+
+      const focusableElements =
+        sidebarRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled])',
+        )
+
+      if (!focusableElements?.length) {
+        return
+      }
+
+      const first = focusableElements[0]
+      const last = focusableElements[focusableElements.length - 1]
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (
+        !event.shiftKey &&
+        document.activeElement === last
+      ) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+
+    return () => {
+      document.body.style.overflow = previousOverflow
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [menuOpen])
+
+  return (
+    <div className="app-shell">
+      <a className="app-skip-link" href="#app-content">
+        Pular para o conteúdo
+      </a>
+
+      {menuOpen && (
+        <button
+          className="app-backdrop"
+          type="button"
+          onClick={closeMenu}
+          aria-label="Fechar menu"
+          tabIndex={-1}
+        />
+      )}
+
+      <aside
+        ref={sidebarRef}
+        id="app-navigation"
+        className={`app-sidebar${menuOpen ? ' is-open' : ''}`}
+      >
+        <div className="app-sidebar-header">
+          <NavLink
+            to="/app/dashboard"
+            className="app-brand-link"
+            aria-label="FinLM — visão geral"
+            onClick={() => setMenuOpen(false)}
+          >
+            <BrandLogo />
+          </NavLink>
+
+          <button
+            ref={closeButtonRef}
+            className="app-sidebar-close"
+            type="button"
+            onClick={closeMenu}
+            aria-label="Fechar menu de navegação"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M6 6L18 18M18 6L6 18" />
+            </svg>
+          </button>
+        </div>
+
+        <nav
+          className="app-navigation"
+          aria-label="Navegação principal"
+        >
+          <NavLink
+            to="/app/dashboard"
+            end
+            className={({ isActive }) =>
+              `app-nav-link${isActive ? ' is-active' : ''}`
+            }
+            onClick={() => setMenuOpen(false)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="3" width="7" height="7" rx="1" />
+              <rect x="14" y="3" width="7" height="7" rx="1" />
+              <rect x="3" y="14" width="7" height="7" rx="1" />
+              <rect x="14" y="14" width="7" height="7" rx="1" />
+            </svg>
+
+            <span>Visão geral</span>
+          </NavLink>
+        </nav>
+      </aside>
+
+      <div className="app-main">
+        <header className="app-topbar">
+          <div className="app-topbar-leading">
+            <button
+              ref={menuButtonRef}
+              className="app-menu-toggle"
+              type="button"
+              onClick={() => setMenuOpen(true)}
+              aria-label="Abrir menu de navegação"
+              aria-expanded={menuOpen}
+              aria-controls="app-navigation"
+            >
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                aria-hidden="true"
+              >
+                <path d="M4 6H20M4 12H20M4 18H20" />
+              </svg>
+            </button>
+
+            <span className="app-topbar-label">
+              Controle financeiro
+            </span>
+          </div>
+        </header>
+
+        <main
+          id="app-content"
+          className="app-content"
+          tabIndex={-1}
+        >
+          <Outlet />
+        </main>
+      </div>
+    </div>
+  )
+}

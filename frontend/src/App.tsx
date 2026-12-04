@@ -1,7 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Link, Navigate, Route, Routes } from 'react-router'
+import { Link, Navigate, Outlet, Route, Routes } from 'react-router'
+import BrandLogo from './components/BrandLogo'
+import AppLayout from './layouts/AppLayout'
+import DashboardPage from './pages/DashboardPage'
 import RegisterPage from './pages/RegisterPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
+
 
 import './App.css'
 
@@ -11,34 +15,69 @@ const features = [
   'Uma visão clara da sua vida financeira',
 ]
 
-function BrandLogo() {
+function AuthLayout() {
   return (
-    <div className="brand-logo" aria-label="FinLM">
-      <svg
-        className="brand-symbol"
-        viewBox="0 0 40 40"
-        fill="none"
-        aria-hidden="true"
-      >
-        <rect width="40" height="40" rx="11" fill="#208566" />
-        <path
-          d="M11 27V20M19 27V14M27 27V18"
-          stroke="white"
-          strokeWidth="3"
-          strokeLinecap="round"
-        />
-        <path
-          d="M10 15L18 10L25 13L31 8"
-          stroke="white"
-          strokeWidth="2.5"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
+    <div className="auth-page">
+      <aside className="brand-panel">
+        <div className="brand-panel-content">
+          <BrandLogo />
 
-      <span className="brand-name">
-        Fin<span>LM</span>
-      </span>
+          <div className="brand-presentation">
+            <span className="eyebrow">
+              CONTROLE FINANCEIRO INTELIGENTE
+            </span>
+
+            <h2>
+              Seu dinheiro.
+              <br />
+              <span>Mais clareza.</span>
+              <br />
+              Mais controle.
+            </h2>
+
+            <p className="brand-description">
+              Organize suas finanças, acompanhe suas movimentações
+              e tome decisões com mais tranquilidade.
+            </p>
+
+            <ul className="feature-list">
+              {features.map(feature => (
+                <li key={feature}>
+                  <span className="feature-check" aria-hidden="true">
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M5 12L10 17L19 7" />
+                    </svg>
+                  </span>
+
+                  {feature}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <div className="brand-decoration" aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+      </aside>
+
+      <main className="login-panel">
+        <div className="login-content">
+          <div className="mobile-brand">
+            <BrandLogo />
+          </div>
+          <Outlet />
+        </div>
+      </main>
     </div>
   )
 }
@@ -171,82 +210,34 @@ function LoginPage() {
 
 function App() {
   return (
-    <div className="auth-page">
-      <aside className="brand-panel">
-        <div className="brand-panel-content">
-          <BrandLogo />
-
-          <div className="brand-presentation">
-            <span className="eyebrow">
-              CONTROLE FINANCEIRO INTELIGENTE
-            </span>
-
-            <h2>
-              Seu dinheiro.
-              <br />
-              <span>Mais clareza.</span>
-              <br />
-              Mais controle.
-            </h2>
-
-            <p className="brand-description">
-              Organize suas finanças, acompanhe suas movimentações
-              e tome decisões com mais tranquilidade.
-            </p>
-
-            <ul className="feature-list">
-              {features.map(feature => (
-                <li key={feature}>
-                  <span className="feature-check" aria-hidden="true">
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    >
-                      <path d="M5 12L10 17L19 7" />
-                    </svg>
-                  </span>
-                  {feature}
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-
-        <div className="brand-decoration" aria-hidden="true">
-          <span />
-          <span />
-          <span />
-        </div>
-      </aside>
-
-      <main className="login-panel">
-        <div className="login-content">
-          <div className="mobile-brand">
-            <BrandLogo />
-          </div>
-          <Routes>
-            <Route
-              path="/"
-              element={<Navigate to="/login" replace />}
-            />
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/cadastro" element={<RegisterPage />} />
-            <Route
-              path="/recuperar-senha"
-              element={<ForgotPasswordPage />}
-            />
-            <Route
-              path="*"
-              element={<Navigate to="/login" replace />}
-            />
-          </Routes>
-        </div>
-      </main>
-    </div>
+    <Routes>
+      <Route element={<AuthLayout />}>
+        <Route
+          path="/"
+          element={<Navigate to="/login" replace />}
+        />
+        <Route path="/login" element={<LoginPage />} />
+        <Route path="/cadastro" element={<RegisterPage />} />
+        <Route
+          path="/recuperar-senha"
+          element={<ForgotPasswordPage />}
+        />
+      </Route>
+      <Route path="/app" element={<AppLayout />}>
+        <Route
+          index
+          element={<Navigate to="dashboard" replace />}
+        />
+        <Route
+          path="dashboard"
+          element={<DashboardPage />}
+        />
+      </Route>
+      <Route
+        path="*"
+        element={<Navigate to="/login" replace />}
+      />
+    </Routes>
   )
 }
 
