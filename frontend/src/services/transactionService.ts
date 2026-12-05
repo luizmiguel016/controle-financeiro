@@ -150,6 +150,81 @@ export async function listTransactions(
   return data
 }
 
+export async function listStatementTransactions(
+  walletId: number,
+  startDate: string,
+  endDate: string,
+  signal?: AbortSignal,
+): Promise<Transaction[]> {
+  const token = getAccessToken()
+
+  if (!token) {
+    throw new TransactionSessionExpiredError()
+  }
+
+  const params = new URLSearchParams({startDate, endDate,})
+
+  let response: Response
+
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/${walletId}/transactions?${params.toString()}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cache: 'no-store',
+        signal,
+      },
+    )
+  } catch {
+    throw new Error('Não foi possível conectar ao servidor. Tente novamente.')
+  }
+
+  if (response.status === 401) {
+    throw new TransactionSessionExpiredError()
+  }
+
+  if (response.status === 403 || response.status === 404) {
+    throw new Error('Carteira indisponível ou sem permissão de acesso.')
+  }
+
+  if (response.status === 400 || response.status === 422) {
+    const errorBody: unknown = await response.json().catch(() => null)
+
+    if (typeof errorBody === 'object' && errorBody !== null && 'message' in errorBody && typeof errorBody.message === 'string') {
+      throw new Error(errorBody.message)
+    }
+
+    throw new Error('Verifique o período informado.')
+  }
+
+  if (!response.ok) {
+    throw new Error('Não foi possível carregar o extrato financeiro.')
+  }
+
+  const data: unknown = await response.json()
+
+  if (!Array.isArray(data) || !data.every(isTransaction)) {
+    throw new Error('O servidor retornou um extrato inválido.')
+  }
+
+  const transactions: Transaction[] = data
+
+  if (transactions.some(transaction => transaction.walletId !== walletId || !/^\d{4}-\d{2}-\d{2}$/.test(transaction.transactionDate) ||
+      transaction.transactionDate < startDate || transaction.transactionDate > endDate,
+    )
+  ) {
+    throw new Error('O servidor retornou um extrato inválido.')
+  }
+
+  return transactions.sort((first, second) =>
+    second.transactionDate.localeCompare(first.transactionDate) ||
+    second.id - first.id,
+  )
+}
+
 export async function createTransaction(
   request: TransactionCreationRequest,
   signal?: AbortSignal,

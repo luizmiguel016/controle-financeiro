@@ -1,0 +1,106 @@
+/* Resumo financeiro do período */
+
+.statement-summary {
+  margin-bottom: 28px;
+}
+
+.statement-summary .summary-card {
+  min-height: 150px;
+  gap: 20px;
+}
+
+.statement-summary .summary-card-value {
+  font-size: clamp(24px, 2.5vw, 32px);
+
+  overflow-wrap: anywhere;
+}
+
+.statement-summary .statement-income {
+  color: #18775b;
+}
+
+.statement-summary .statement-expense {
+  color: #b63d3d;
+}
+
+/* Cabeçalho do extrato */
+
+.statement-results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+
+  margin-bottom: 18px;
+}
+
+.statement-results-heading .transactions-count {
+  margin-bottom: 0;
+}
+
+/* Exportação CSV */
+
+.statement-export-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  min-height: 44px;
+}
+
+.statement-export-button svg {
+  width: 19px;
+  height: 19px;
+
+  flex-shrink: 0;
+}
+
+/* Tabela do extrato */
+
+.statement-page .statement-table {
+  min-width: 700px;
+}
+
+.statement-table .transaction-description-text {
+  max-width: 300px;
+
+  overflow-wrap: anywhere;
+}
+
+/* Responsividade */
+
+@media (max-width: 1100px) {
+  .statement-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .statement-summary .summary-card--balance {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 640px) {
+  .statement-summary {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+
+  .statement-summary .summary-card--balance {
+    grid-column: auto;
+  }
+
+  .statement-summary .summary-card {
+    min-height: 130px;
+  }
+
+  .statement-results-heading {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .statement-export-button {
+    width: 100%;
+  }
+}

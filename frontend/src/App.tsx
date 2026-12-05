@@ -7,6 +7,7 @@ import DashboardPage from './pages/DashboardPage'
 import WalletsPage from './pages/WalletsPage'
 import CategoriesPage from './pages/CategoriesPage'
 import TransactionsPage from './pages/TransactionsPage'
+import FinancialStatementPage from './pages/FinancialStatementPage'
 import RegisterPage from './pages/RegisterPage'
 import ForgotPasswordPage from './pages/ForgotPasswordPage'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -336,6 +337,11 @@ function App() {
         <Route
           path="transactions"
           element={<TransactionsPage />}
+        />
+
+        <Route
+          path="statement"
+          element={<FinancialStatementPage />}
         />
       </Route>
 

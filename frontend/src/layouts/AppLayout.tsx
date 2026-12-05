@@ -209,6 +209,30 @@ export default function AppLayout() {
           </NavLink>
 
           <NavLink
+            to="/app/statement"
+            className={({ isActive }) =>
+              `app-nav-link${isActive ? ' is-active' : ''}`
+            }
+            onClick={() => setMenuOpen(false)}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M14 3H5V21H19V8L14 3Z" />
+              <path d="M14 3V8H19" />
+              <path d="M8 12H16M8 16H16" />
+            </svg>
+
+            <span>Extrato</span>
+          </NavLink>
+
+          <NavLink
             to="/app/categories"
             className={({ isActive }) =>
               `app-nav-link${isActive ? ' is-active' : ''}`
