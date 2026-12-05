@@ -187,3 +187,60 @@ export async function getWalletSummary(
     balance: data.balance,
   }
 }
+
+export async function updateWallet(
+  walletId: number,
+  name: string,
+  signal?: AbortSignal,
+): Promise<void> {
+  const token = getAccessToken()
+
+  if (!token) {
+    throw new WalletSessionExpiredError()
+  }
+
+  let response: Response
+
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/${walletId}`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          name: name.trim(),
+        }),
+        signal,
+      },
+    )
+  } catch {
+    throw new Error('Não foi possível confirmar a atualização. Verifique sua conexão e consulte a listagem antes de tentar novamente.',)
+  }
+
+  if (response.status === 401) {
+    throw new WalletSessionExpiredError()
+  }
+
+  if (response.status === 403 || response.status === 404) {
+    throw new Error('Carteira indisponível ou sem permissão para editar.',)
+  }
+
+  if (response.status === 400 || response.status === 409 || response.status === 422) {
+    const errorBody: unknown = await response
+      .json()
+      .catch(() => null)
+
+    if (typeof errorBody === 'object' && errorBody !== null && 'message' in errorBody && typeof errorBody.message === 'string') {
+      throw new Error(errorBody.message)
+    }
+
+    throw new Error('Verifique os dados informados.')
+  }
+
+  if (response.status !== 200) {
+    throw new Error('Não foi possível confirmar a atualização da carteira. Consulte a listagem antes de tentar novamente.',)
+  }
+}

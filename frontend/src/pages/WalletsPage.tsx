@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 
 import { clearSession } from '../services/authService'
-import { createWallet, listWallets, WalletSessionExpiredError, type Wallet, } from '../services/walletService'
+import { createWallet, updateWallet, listWallets, WalletSessionExpiredError, type Wallet, } from '../services/walletService'
 
 
 import './WalletsPage.css'
@@ -42,16 +42,15 @@ export default function WalletsPage() {
   const [status, setStatus] = useState<WalletsStatus>('loading')
   const [errorMessage, setErrorMessage] = useState('')
   const [attempt, setAttempt] = useState(0)
-
-  const [isCreateFormOpen, setIsCreateFormOpen] = useState(false)
+  const [isFormOpen, setIsFormOpen] = useState(false)
   const [walletName, setWalletName] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
-  const [createError, setCreateError] = useState('')
+  const [formError, setFormError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
-
+  const [editingWalletId, setEditingWalletId] = useState<number | null>(null)
+  const isEditing = editingWalletId !== null
   const nameInputRef = useRef<HTMLInputElement>(null)
-  const creationControllerRef = useRef<AbortController | null>(null)
-
+  const submissionControllerRef = useRef<AbortController | null>(null)
   const navigate = useNavigate()
 
   useEffect(() => {
@@ -59,14 +58,14 @@ export default function WalletsPage() {
   }, [])
 
   useEffect(() => {
-    if (isCreateFormOpen) {
+    if (isFormOpen) {
       nameInputRef.current?.focus()
     }
-  }, [isCreateFormOpen])
+  }, [isFormOpen])
 
   useEffect(() => {
     return () => {
-      creationControllerRef.current?.abort()
+      submissionControllerRef.current?.abort()
     }
   }, [])
 
@@ -110,60 +109,83 @@ export default function WalletsPage() {
   }
 
   function handleOpenCreateForm() {
-    setWalletName('')
-    setCreateError('')
-    setSuccessMessage('')
-    setIsCreateFormOpen(true)
-  }
-
-  function handleCancelCreateForm() {
-    if (creationControllerRef.current) {
+    if (isFormOpen || submissionControllerRef.current) {
       return
     }
 
+    setEditingWalletId(null)
     setWalletName('')
-    setCreateError('')
-    setIsCreateFormOpen(false)
+    setFormError('')
+    setSuccessMessage('')
+    setIsFormOpen(true)
   }
 
-  async function handleCreateWallet(event: FormEvent<HTMLFormElement>) {
+  function handleOpenEditForm(wallet: Wallet) {
+    if (isFormOpen || submissionControllerRef.current) {
+      return
+    }
+
+    setEditingWalletId(wallet.id)
+    setWalletName(wallet.name)
+    setFormError('')
+    setSuccessMessage('')
+    setIsFormOpen(true)
+  }
+
+  function handleCancelWalletForm() {
+    if (submissionControllerRef.current) {
+      return
+    }
+
+    setEditingWalletId(null)
+    setWalletName('')
+    setFormError('')
+    setIsFormOpen(false)
+  }
+
+  async function handleSaveWallet(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
-    if (creationControllerRef.current) {
+    if (submissionControllerRef.current) {
       return
     }
 
     const name = walletName.trim()
 
-    setCreateError('')
+    setFormError('')
     setSuccessMessage('')
 
     if (!name) {
-      setCreateError('O nome da carteira é obrigatório.')
+      setFormError('O nome da carteira é obrigatório.')
       nameInputRef.current?.focus()
       return
     }
 
     if (name.length > 100) {
-      setCreateError('O nome da carteira deve ter no máximo 100 caracteres.')
+      setFormError('O nome da carteira deve ter no máximo 100 caracteres.')
       return
     }
 
     const controller = new AbortController()
 
-    creationControllerRef.current = controller
+    submissionControllerRef.current = controller
     setIsSubmitting(true)
 
     try {
-      await createWallet(name, controller.signal)
+      if (editingWalletId !== null) {
+        await updateWallet(editingWalletId, name, controller.signal,)
+      } else {
+        await createWallet(name, controller.signal,)
+      }
 
       if (controller.signal.aborted) {
         return
       }
 
+      setSuccessMessage(isEditing ? 'Carteira atualizada com sucesso!' : 'Carteira criada com sucesso!',)
+      setEditingWalletId(null)
       setWalletName('')
-      setIsCreateFormOpen(false)
-      setSuccessMessage('Carteira criada com sucesso!')
+      setIsFormOpen(false)
 
       handleRetry()
     } catch (error: unknown) {
@@ -177,9 +199,9 @@ export default function WalletsPage() {
         return
       }
 
-      setCreateError(error instanceof Error ? error.message : 'Não foi possível criar a carteira.',)
+      setFormError(error instanceof Error ? error.message : isEditing ? 'Não foi possível atualizar a carteira.' : 'Não foi possível criar a carteira.',)
     } finally {
-      creationControllerRef.current = null
+      submissionControllerRef.current = null
 
       if (!controller.signal.aborted) {
         setIsSubmitting(false)
@@ -198,7 +220,7 @@ export default function WalletsPage() {
           </p>
         </div>
 
-        {status === 'success' && wallets.length > 0 && !isCreateFormOpen && (
+        {status === 'success' && wallets.length > 0 && !isFormOpen && (
             <button
               className="wallets-primary-button"
               type="button"
@@ -227,22 +249,24 @@ export default function WalletsPage() {
         </p>
       )}
 
-      {isCreateFormOpen && (
+      {isFormOpen && (
         <section
           className="wallet-create-panel"
           aria-labelledby="wallet-create-title"
         >
           <div className="wallet-create-heading">
-            <h2 id="wallet-create-title">Criar carteira</h2>
+            <h2 id="wallet-create-title">
+              {isEditing ? 'Editar carteira' : 'Criar carteira'}
+            </h2>
 
             <p>
-              Organize suas finanças em uma nova carteira.
+              {isEditing? 'Atualize o nome da carteira selecionada.' : 'Organize suas finanças em uma nova carteira.'}
             </p>
           </div>
 
           <form
             className="wallet-create-form"
-            onSubmit={handleCreateWallet}
+            onSubmit={handleSaveWallet}
             aria-busy={isSubmitting}
           >
             <div className="form-field">
@@ -261,7 +285,7 @@ export default function WalletsPage() {
                 aria-describedby="wallet-name-hint"
                 onChange={event => {
                   setWalletName(event.target.value)
-                  setCreateError('')
+                  setFormError('')
                 }}
               />
 
@@ -270,9 +294,9 @@ export default function WalletsPage() {
               </p>
             </div>
 
-            {createError && (
+            {formError && (
               <p className="auth-form-error" role="alert">
-                {createError}
+                {formError}
               </p>
             )}
 
@@ -281,7 +305,7 @@ export default function WalletsPage() {
                 className="wallets-secondary-button"
                 type="button"
                 disabled={isSubmitting}
-                onClick={handleCancelCreateForm}
+                onClick={handleCancelWalletForm}
               >
                 Cancelar
               </button>
@@ -291,7 +315,7 @@ export default function WalletsPage() {
                 type="submit"
                 disabled={isSubmitting}
               >
-                {isSubmitting ? 'Criando carteira...' : 'Criar carteira'}
+                {isEditing ? isSubmitting ? 'Salvando alterações...' : 'Salvar alterações' : isSubmitting ? 'Criando carteira...' : 'Criar carteira'}
               </button>
             </div>
           </form>
@@ -325,7 +349,7 @@ export default function WalletsPage() {
         </div>
       )}
 
-      {status === 'success' && wallets.length === 0 && !isCreateFormOpen && (
+      {status === 'success' && wallets.length === 0 && !isFormOpen && (
           <div className="wallets-state">
             <span className="wallets-empty-icon">
               <WalletIcon />
@@ -375,6 +399,30 @@ export default function WalletsPage() {
                   <p>
                     Criada em {formatDate(wallet.createdAt)}
                   </p>
+                </div>
+
+                <div className="wallet-card-actions">
+                  <button
+                    className="wallets-secondary-button wallet-card-action-button"
+                    type="button"
+                    disabled={isFormOpen || isSubmitting}
+                    aria-label={`Editar carteira: ${wallet.name}`}
+                    onClick={() => handleOpenEditForm(wallet)}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 20H20" />
+                      <path d="M16 4L20 8L9 19L4 20L5 15L16 4Z" />
+                    </svg>
+                    <span>Editar</span>
+                  </button>
                 </div>
               </article>
             ))}
