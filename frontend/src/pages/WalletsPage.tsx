@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 
 import { clearSession } from '../services/authService'
-import { createWallet, updateWallet, listWallets, WalletSessionExpiredError, type Wallet, } from '../services/walletService'
+import { createWallet, deleteWallet, updateWallet, listWallets, WalletSessionExpiredError, type Wallet, } from '../services/walletService'
 
 
 import './WalletsPage.css'
@@ -48,8 +48,12 @@ export default function WalletsPage() {
   const [formError, setFormError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
   const [editingWalletId, setEditingWalletId] = useState<number | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Wallet | null>(null)
+  const [deleteError, setDeleteError] = useState('')
   const isEditing = editingWalletId !== null
+  const actionsDisabled = isFormOpen || deleteTarget !== null || isSubmitting
   const nameInputRef = useRef<HTMLInputElement>(null)
+  const deleteCancelRef = useRef<HTMLButtonElement>(null)
   const submissionControllerRef = useRef<AbortController | null>(null)
   const navigate = useNavigate()
 
@@ -62,6 +66,12 @@ export default function WalletsPage() {
       nameInputRef.current?.focus()
     }
   }, [isFormOpen])
+
+  useEffect(() => {
+    if (deleteTarget !== null) {
+      deleteCancelRef.current?.focus()
+    }
+  }, [deleteTarget])
 
   useEffect(() => {
     return () => {
@@ -109,7 +119,7 @@ export default function WalletsPage() {
   }
 
   function handleOpenCreateForm() {
-    if (isFormOpen || submissionControllerRef.current) {
+    if (actionsDisabled || submissionControllerRef.current) {
       return
     }
 
@@ -121,7 +131,7 @@ export default function WalletsPage() {
   }
 
   function handleOpenEditForm(wallet: Wallet) {
-    if (isFormOpen || submissionControllerRef.current) {
+    if (actionsDisabled || submissionControllerRef.current) {
       return
     }
 
@@ -209,6 +219,74 @@ export default function WalletsPage() {
     }
   }
 
+  function handleOpenDeleteConfirmation(wallet: Wallet) {
+    if (actionsDisabled || submissionControllerRef.current) {
+      return
+    }
+
+    setDeleteTarget(wallet)
+    setDeleteError('')
+    setSuccessMessage('')
+  }
+
+  function handleCancelDelete() {
+    if (submissionControllerRef.current) {
+      return
+    }
+
+    if (deleteError) {
+      handleRetry()
+    }
+
+    setDeleteTarget(null)
+    setDeleteError('')
+  }
+
+  async function handleDeleteWallet() {
+    if (!deleteTarget || submissionControllerRef.current) {
+      return
+    }
+
+    setDeleteError('')
+    setSuccessMessage('')
+
+    const controller = new AbortController()
+
+    submissionControllerRef.current = controller
+    setIsSubmitting(true)
+
+    try {
+      await deleteWallet(deleteTarget.id, controller.signal,)
+
+      if (controller.signal.aborted) {
+        return
+      }
+
+      setDeleteTarget(null)
+      setSuccessMessage('Carteira excluída com sucesso!')
+
+      handleRetry()
+    } catch (error: unknown) {
+      if (controller.signal.aborted) {
+        return
+      }
+
+      if (error instanceof WalletSessionExpiredError) {
+        clearSession()
+        navigate('/login', { replace: true })
+        return
+      }
+
+      setDeleteError(error instanceof Error ? error.message : 'Não foi possível excluir a carteira.',)
+    } finally {
+      submissionControllerRef.current = null
+
+      if (!controller.signal.aborted) {
+        setIsSubmitting(false)
+      }
+    }
+  }
+
   return (
     <div className="wallets-page">
       <div className="dashboard-heading">
@@ -220,7 +298,7 @@ export default function WalletsPage() {
           </p>
         </div>
 
-        {status === 'success' && wallets.length > 0 && !isFormOpen && (
+        {status === 'success' && wallets.length > 0 && !actionsDisabled && (
             <button
               className="wallets-primary-button"
               type="button"
@@ -247,6 +325,83 @@ export default function WalletsPage() {
         <p className="auth-form-success wallets-success" role="status">
           {successMessage}
         </p>
+      )}
+
+      {deleteTarget && (
+        <section
+          className="wallet-create-panel wallet-delete-panel"
+          aria-labelledby="wallet-delete-title"
+          aria-busy={isSubmitting}
+        >
+          <div className="wallet-delete-icon">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 6H21" />
+              <path d="M8 6V4H16V6" />
+              <path d="M5 6L6 20H18L19 6" />
+              <path d="M10 10V16M14 10V16" />
+            </svg>
+          </div>
+
+          <div className="wallet-create-heading">
+            <h2 id="wallet-delete-title">
+              Excluir carteira?
+            </h2>
+
+            <p>
+              Tem certeza de que deseja excluir a carteira{' '}
+              <strong>{deleteTarget.name}</strong>?
+              Essa ação não poderá ser desfeita.
+            </p>
+          </div>
+
+          <p className="wallet-delete-warning">
+            Carteiras que possuem transações não podem ser excluídas.
+            Exclua as transações vinculadas antes, caso realmente
+            deseje remover a carteira.
+          </p>
+
+          <p className="wallet-delete-hint">
+            Se a carteira for compartilhada, seus membros
+            também perderão o acesso a ela.
+          </p>
+
+          {deleteError && (
+            <p className="auth-form-error" role="alert">
+              {deleteError}
+            </p>
+          )}
+
+          <div className="wallet-form-actions">
+            <button
+              ref={deleteCancelRef}
+              className="wallets-secondary-button"
+              type="button"
+              disabled={isSubmitting}
+              onClick={handleCancelDelete}
+            >
+              Cancelar
+            </button>
+
+            <button
+              className="wallets-primary-button wallets-danger-button"
+              type="button"
+              disabled={isSubmitting}
+              onClick={handleDeleteWallet}
+            >
+              {isSubmitting
+                ? 'Excluindo carteira...'
+                : 'Excluir carteira'}
+            </button>
+          </div>
+        </section>
       )}
 
       {isFormOpen && (
@@ -349,7 +504,7 @@ export default function WalletsPage() {
         </div>
       )}
 
-      {status === 'success' && wallets.length === 0 && !isFormOpen && (
+      {status === 'success' && wallets.length === 0 && !actionsDisabled && (
           <div className="wallets-state">
             <span className="wallets-empty-icon">
               <WalletIcon />
@@ -405,7 +560,7 @@ export default function WalletsPage() {
                   <button
                     className="wallets-secondary-button wallet-card-action-button"
                     type="button"
-                    disabled={isFormOpen || isSubmitting}
+                    disabled={actionsDisabled}
                     aria-label={`Editar carteira: ${wallet.name}`}
                     onClick={() => handleOpenEditForm(wallet)}
                   >
@@ -422,6 +577,30 @@ export default function WalletsPage() {
                       <path d="M16 4L20 8L9 19L4 20L5 15L16 4Z" />
                     </svg>
                     <span>Editar</span>
+                  </button>
+                  <button
+                    className="wallets-secondary-button wallet-card-action-button wallet-card-action-button--danger"
+                    type="button"
+                    disabled={actionsDisabled}
+                    aria-label={`Excluir carteira: ${wallet.name}`}
+                    onClick={() => handleOpenDeleteConfirmation(wallet)}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M3 6H21" />
+                      <path d="M8 6V4H16V6" />
+                      <path d="M5 6L6 20H18L19 6" />
+                      <path d="M10 10V16M14 10V16" />
+                    </svg>
+
+                    <span>Excluir</span>
                   </button>
                 </div>
               </article>

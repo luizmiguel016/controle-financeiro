@@ -244,3 +244,59 @@ export async function updateWallet(
     throw new Error('Não foi possível confirmar a atualização da carteira. Consulte a listagem antes de tentar novamente.',)
   }
 }
+
+export async function deleteWallet(
+  walletId: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  const token = getAccessToken()
+
+  if (!token) {
+    throw new WalletSessionExpiredError()
+  }
+
+  let response: Response
+
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/${walletId}`,
+      {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        signal,
+      },
+    )
+  } catch {
+    throw new Error('Não foi possível confirmar a exclusão. Verifique sua conexão e consulte a listagem antes de tentar novamente.',)
+  }
+
+  if (response.status === 401) {
+    throw new WalletSessionExpiredError()
+  }
+
+  if (response.status === 403 || response.status === 404) {
+    throw new Error('Carteira indisponível ou sem permissão para excluir.',)
+  }
+
+  if (response.status === 400 || response.status === 409 || response.status === 422) {
+    const errorBody: unknown = await response
+      .json()
+      .catch(() => null)
+
+    if (typeof errorBody === 'object' && errorBody !== null && 'message' in errorBody && typeof errorBody.message === 'string') {
+      throw new Error(errorBody.message)
+    }
+
+    if (response.status === 409) {
+      throw new Error('Não é possível excluir uma carteira que possui transações.',)
+    }
+
+    throw new Error('Não foi possível excluir a carteira devido às regras de negócio.')
+  }
+
+  if (response.status !== 204) {
+    throw new Error('Não foi possível confirmar a exclusão da carteira. Consulte a listagem antes de tentar novamente.',)
+  }
+}  

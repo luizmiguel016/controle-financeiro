@@ -325,6 +325,105 @@
   cursor: not-allowed;
 }
 
+/* Ação de exclusão nos cartões */
+
+.wallet-card-action-button--danger {
+  color: #b63d3d;
+}
+
+.wallet-card-action-button--danger:hover:not(:disabled) {
+  border-color: #e7b6b6;
+
+  background: #fff0ed;
+  color: #a42d2d;
+}
+
+.wallet-card-action-button--danger:focus-visible {
+  outline-color: #b63d3d;
+}
+
+/* Painel de confirmação */
+
+.wallet-delete-panel {
+  border-color: #efc5c5;
+}
+
+.wallet-delete-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 52px;
+  height: 52px;
+
+  margin-bottom: 18px;
+
+  border-radius: 12px;
+
+  background: #fff0ed;
+  color: #b63d3d;
+}
+
+.wallet-delete-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.wallet-delete-panel .wallet-create-heading strong {
+  overflow-wrap: anywhere;
+}
+
+.wallet-delete-warning {
+  margin-bottom: 16px;
+  padding: 14px 16px;
+
+  border: 1px solid #efc5c5;
+  border-radius: 8px;
+
+  background: #fff3f2;
+  color: #a42d2d;
+
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.wallet-delete-hint {
+  margin-bottom: 20px;
+
+  color: var(--text-secondary);
+
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.wallet-delete-panel .auth-form-error {
+  margin-bottom: 20px;
+}
+
+/* Botão de confirmação */
+
+.wallets-danger-button {
+  background: #c03939;
+  color: #ffffff;
+}
+
+.wallets-danger-button:hover:not(:disabled) {
+  background: #a82f2f;
+}
+
+.wallets-danger-button:focus-visible {
+  outline-color: #c03939;
+}
+
+/* Responsividade */
+
+@media (max-width: 640px) {
+  .wallet-delete-panel .wallet-form-actions button {
+    width: 100%;
+    min-height: 44px;
+  }
+}
+
 /* Responsividade das ações */
 
 @media (max-width: 640px) {
