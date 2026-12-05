@@ -640,8 +640,143 @@
   }
 }
 
+/* Cadastro de transações */
+
+.transactions-create-toolbar {
+  display: flex;
+  justify-content: flex-end;
+
+  margin-bottom: 20px;
+}
+
+.transactions-create-button {
+  gap: 9px;
+}
+
+.transactions-create-button svg {
+  width: 19px;
+  height: 19px;
+
+  flex-shrink: 0;
+}
+
+/* Mensagem de sucesso */
+
+.transactions-success {
+  margin-bottom: 20px;
+}
+
+/* Formulário de cadastro */
+
+.transaction-create-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+
+  min-width: 0;
+  padding: 0;
+
+  border: 0;
+}
+
+.transaction-create-full-width {
+  grid-column: 1 / -1;
+}
+
+.transaction-create-fields .form-field {
+  min-width: 0;
+}
+
+.transaction-create-fields .form-field input {
+  min-width: 0;
+}
+
+.transaction-create-fields input[type="date"] {
+  color-scheme: light;
+}
+
+.transaction-create-type-options {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Seletor de categorias */
+
+.transaction-create-fields select {
+  width: 100%;
+  min-width: 0;
+  min-height: 50px;
+
+  padding: 0 15px;
+
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+
+  background: #ffffff;
+  color: var(--text-primary);
+
+  font: inherit;
+  font-size: 15px;
+
+  cursor: pointer;
+}
+
+.transaction-create-fields select:focus-visible {
+  border-color: var(--emerald);
+
+  outline: 2px solid var(--emerald);
+  outline-offset: 2px;
+}
+
+.transaction-create-category-link {
+  color: var(--emerald);
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+/* Campos e botões desabilitados */
+
+.transactions-primary-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.transactions-primary-button:disabled:hover {
+  background: var(--emerald);
+}
+
+.transactions-wallet-field select:disabled,
+.transaction-create-fields select:disabled,
+.transaction-create-fields input:disabled:not([type="radio"]) {
+  background: #f1f5f9;
+  color: var(--text-secondary);
+
+  cursor: not-allowed;
+}
+
+.transaction-create-fields input:disabled + span {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .transactions-filter-option span {
     transition: none;
+  }
+}
+
+/* Responsividade do cadastro */
+
+@media (max-width: 640px) {
+  .transactions-create-toolbar {
+    justify-content: stretch;
+  }
+
+  .transactions-create-button {
+    width: 100%;
+  }
+
+  .transaction-create-fields {
+    grid-template-columns: 1fr;
+    gap: 16px;
   }
 }

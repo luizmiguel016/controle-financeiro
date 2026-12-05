@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent  } from 'react'
 import { Link, useNavigate } from 'react-router'
-
+import TransactionCreateForm from '../components/TransactionCreateForm'
 import { clearSession } from '../services/authService'
 
 import { listWallets, WalletSessionExpiredError, type Wallet, } from '../services/walletService'
@@ -22,6 +22,11 @@ interface TransactionsPanelProps {
 
 interface TransactionResultsProps extends TransactionsPanelProps {
   filters: TransactionFilters
+}
+
+interface TransactionCreationPanelProps extends TransactionsPanelProps {
+  isCreateFormOpen: boolean
+  onCreateFormChange: (open: boolean) => void
 }
 
 const EMPTY_FILTERS: TransactionFilters = {
@@ -350,7 +355,9 @@ function TransactionResults({
 function TransactionsPanel({
   walletId,
   categories,
-}: TransactionsPanelProps) {
+  isCreateFormOpen,
+  onCreateFormChange,
+}: TransactionCreationPanelProps) {
   const [draftFilters, setDraftFilters] = useState<TransactionFilters>(EMPTY_FILTERS)
 
   const [appliedQuery, setAppliedQuery] = useState({
@@ -359,6 +366,8 @@ function TransactionsPanel({
   })
 
   const [filterError, setFilterError] = useState('')
+
+  const [successMessage, setSuccessMessage] = useState('')
 
   const appliedFilters = appliedQuery.filters
 
@@ -395,8 +404,65 @@ function TransactionsPanel({
     }))
   }
 
+  function handleOpenCreateForm() {
+    setSuccessMessage('')
+    onCreateFormChange(true)
+  }
+
+  function handleCloseCreateForm() {
+    onCreateFormChange(false)
+  }
+
+  function handleTransactionCreated() {
+    onCreateFormChange(false)
+
+    setSuccessMessage('Transação cadastrada com sucesso!')
+
+    handleClearFilters()
+  }
+
   return (
     <>
+      <div className="transactions-create-toolbar">
+        <button
+          className="transactions-primary-button transactions-create-button"
+          type="button"
+          disabled={isCreateFormOpen}
+          onClick={handleOpenCreateForm}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M12 5V19M5 12H19" />
+          </svg>
+
+          <span>Nova transação</span>
+        </button>
+      </div>
+
+      {successMessage && (
+        <p
+          className="auth-form-success transactions-success"
+          role="status"
+        >
+          {successMessage}
+        </p>
+      )}
+
+      {isCreateFormOpen && (
+        <TransactionCreateForm
+          walletId={walletId}
+          categories={categories}
+          onCreated={handleTransactionCreated}
+          onCancel={handleCloseCreateForm}
+        />
+      )}
+
       <section
         className="transactions-filter-panel"
         aria-labelledby="transactions-filter-title"
@@ -549,9 +615,8 @@ function TransactionsPanel({
 export default function TransactionsPage() {
   const [wallets, setWallets] = useState<Wallet[]>([])
   const [categories, setCategories] = useState<Category[]>([])
-
   const [selectedWalletId, setSelectedWalletId] = useState<number | null>(null)
-
+  const [isCreateFormOpen, setIsCreateFormOpen] = useState(false)
   const [status, setStatus] = useState<PageStatus>('loading')
   const [errorMessage, setErrorMessage] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -703,6 +768,7 @@ export default function TransactionsPage() {
               <select
                 id="transactions-wallet"
                 value={selectedWallet.id}
+                disabled={isCreateFormOpen}
                 onChange={event => {
                   setSelectedWalletId(Number(event.target.value))
                 }}
@@ -720,6 +786,8 @@ export default function TransactionsPage() {
             key={selectedWallet.id}
             walletId={selectedWallet.id}
             categories={categories}
+            isCreateFormOpen={isCreateFormOpen}
+            onCreateFormChange={setIsCreateFormOpen}
           />
         </>
       )}

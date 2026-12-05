@@ -31,6 +31,15 @@ export interface TransactionFilters {
   endDate: string
 }
 
+export interface TransactionCreationRequest {
+  description: string
+  amount: number
+  type: TransactionType
+  transactionDate: string
+  walletId: number
+  categoryId: number
+}
+
 export class TransactionSessionExpiredError extends Error {
   constructor() {
     super('Sua sessão expirou. Entre novamente.')
@@ -136,4 +145,74 @@ export async function listTransactions(
   }
 
   return data
+}
+
+export async function createTransaction(
+  request: TransactionCreationRequest,
+  signal?: AbortSignal,
+): Promise<void> {
+  const token = getAccessToken()
+
+  if (!token) {
+    throw new TransactionSessionExpiredError()
+  }
+
+  let response: Response
+
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/${request.walletId}/transactions`,
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          ...request,
+          description: request.description.trim(),
+        }),
+        signal,
+      },
+    )
+  } catch {
+    throw new Error('Não foi possível confirmar o cadastro. Verifique sua conexão e consulte a listagem antes de tentar novamente.',)
+  }
+
+  if (response.status === 401) {
+    throw new TransactionSessionExpiredError()
+  }
+
+  if (response.status === 403) {
+    throw new Error(
+      'Você não possui permissão para criar transações nesta carteira.',
+    )
+  }
+
+  if (response.status === 404) {
+    throw new Error(
+      'Carteira ou categoria indisponível.',
+    )
+  }
+
+  if (response.status === 400 || response.status === 409 || response.status === 422) {
+    const errorBody: unknown = await response
+      .json()
+      .catch(() => null)
+
+    if (
+      typeof errorBody === 'object' &&
+      errorBody !== null &&
+      'message' in errorBody &&
+      typeof errorBody.message === 'string'
+    ) {
+      throw new Error(errorBody.message)
+    }
+
+    throw new Error('Verifique os dados informados.')
+  }
+
+  if (response.status !== 201) {
+    throw new Error('Não foi possível confirmar o cadastro da transação. Consulte a listagem antes de tentar novamente.',)
+  }
 }
