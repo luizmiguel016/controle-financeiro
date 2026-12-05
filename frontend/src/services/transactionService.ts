@@ -25,6 +25,12 @@ export interface PagedTransactions {
   last: boolean
 }
 
+export interface TransactionFilters {
+  type: TransactionType | ''
+  startDate: string
+  endDate: string
+}
+
 export class TransactionSessionExpiredError extends Error {
   constructor() {
     super('Sua sessão expirou. Entre novamente.')
@@ -55,6 +61,7 @@ function isPagedTransactions(value: unknown): value is PagedTransactions {
 export async function listTransactions(
   walletId: number,
   page: number,
+  filters: TransactionFilters,
   signal?: AbortSignal,
 ): Promise<PagedTransactions> {
   const token = getAccessToken()
@@ -69,6 +76,15 @@ export async function listTransactions(
     sortBy: 'transactionDate',
     direction: 'DESC',
   })
+
+  if (filters.type) {
+    params.set('type', filters.type)
+  }
+
+  if (filters.startDate && filters.endDate) {
+    params.set('startDate', filters.startDate)
+    params.set('endDate', filters.endDate)
+  }
 
   let response: Response
 

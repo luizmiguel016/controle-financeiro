@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type FormEvent  } from 'react'
 import { Link, useNavigate } from 'react-router'
 
 import { clearSession } from '../services/authService'
@@ -7,7 +7,7 @@ import { listWallets, WalletSessionExpiredError, type Wallet, } from '../service
 
 import { listCategories, CategorySessionExpiredError, type Category, type TransactionType, } from '../services/categoryService'
 
-import { listTransactions, TransactionSessionExpiredError, type PagedTransactions, } from '../services/transactionService'
+import { listTransactions, TransactionSessionExpiredError, type PagedTransactions, type TransactionFilters} from '../services/transactionService'
 
 import './TransactionsPage.css'
 
@@ -19,6 +19,34 @@ interface TransactionsPanelProps {
   walletId: number
   categories: Category[]
 }
+
+interface TransactionResultsProps extends TransactionsPanelProps {
+  filters: TransactionFilters
+}
+
+const EMPTY_FILTERS: TransactionFilters = {
+  type: '',
+  startDate: '',
+  endDate: '',
+}
+
+const transactionTypeOptions: {
+  value: TransactionFilters['type']
+  label: string
+}[] = [
+  {
+    value: '',
+    label: 'Todas',
+  },
+  {
+    value: 'INCOME',
+    label: 'Receitas',
+  },
+  {
+    value: 'EXPENSE',
+    label: 'Despesas',
+  },
+]
 
 const currencyFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -59,10 +87,11 @@ function TransactionIcon({ type }: { type: TransactionType }) {
   )
 }
 
-function TransactionsPanel({
+function TransactionResults({
   walletId,
   categories,
-}: TransactionsPanelProps) {
+  filters,
+}: TransactionResultsProps) {
   const [state, setState] = useState<TransactionsState>({
     status: 'loading',
   })
@@ -75,7 +104,7 @@ function TransactionsPanel({
   useEffect(() => {
     const controller = new AbortController()
 
-    listTransactions(walletId, page, controller.signal)
+    listTransactions(walletId, page, filters, controller.signal)
       .then(data => {
         if (controller.signal.aborted) {
           return
@@ -106,7 +135,7 @@ function TransactionsPanel({
     return () => {
       controller.abort()
     }
-  }, [walletId, page, attempt, navigate])
+  }, [walletId, page, filters, attempt, navigate])
 
   function handleRetry() {
     setState({ status: 'loading' })
@@ -155,6 +184,8 @@ function TransactionsPanel({
 
   const data = state.data
 
+  const hasActiveFilters = Boolean(filters.type || filters.startDate || filters.endDate,)
+
   if (data.content.length === 0) {
     return (
       <div className="transactions-state">
@@ -176,9 +207,11 @@ function TransactionsPanel({
         <h2>Nenhuma transação encontrada</h2>
 
         <p>
-          {page === 0
-            ? 'Esta carteira ainda não possui receitas ou despesas cadastradas.'
-            : 'Não existem mais transações disponíveis nesta página.'}
+          {page > 0
+            ? 'Não existem mais transações disponíveis nesta página.'
+            : hasActiveFilters
+              ? 'Nenhuma transação corresponde aos filtros aplicados. Altere ou limpe os filtros para consultar novamente.'
+              : 'Esta carteira ainda não possui receitas ou despesas cadastradas.'}
         </p>
 
         {page > 0 && (
@@ -311,6 +344,205 @@ function TransactionsPanel({
         </div>
       </div>
     </section>
+  )
+}
+
+function TransactionsPanel({
+  walletId,
+  categories,
+}: TransactionsPanelProps) {
+  const [draftFilters, setDraftFilters] = useState<TransactionFilters>(EMPTY_FILTERS)
+
+  const [appliedQuery, setAppliedQuery] = useState({
+    filters: EMPTY_FILTERS,
+    revision: 0,
+  })
+
+  const [filterError, setFilterError] = useState('')
+
+  const appliedFilters = appliedQuery.filters
+
+  function handleApplyFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+
+    setFilterError('')
+
+    const { startDate, endDate } = draftFilters
+
+    if (Boolean(startDate) !== Boolean(endDate)) {
+      setFilterError('Informe a data inicial e a data final.')
+      return
+    }
+
+    if (startDate && endDate && startDate > endDate) {
+      setFilterError('A data inicial não pode ser posterior à data final.')
+      return
+    }
+
+    setAppliedQuery(previous => ({
+      filters: { ...draftFilters },
+      revision: previous.revision + 1,
+    }))
+  }
+
+  function handleClearFilters() {
+    setDraftFilters(EMPTY_FILTERS)
+    setFilterError('')
+
+    setAppliedQuery(previous => ({
+      filters: EMPTY_FILTERS,
+      revision: previous.revision + 1,
+    }))
+  }
+
+  return (
+    <>
+      <section
+        className="transactions-filter-panel"
+        aria-labelledby="transactions-filter-title"
+      >
+        <div className="transactions-filter-heading">
+          <h2 id="transactions-filter-title">
+            Filtros
+          </h2>
+
+          <p>
+            Consulte suas movimentações por tipo e período.
+          </p>
+        </div>
+
+        <form
+          className="transactions-filter-form"
+          onSubmit={handleApplyFilters}
+        >
+          <fieldset className="transactions-filter-type">
+            <legend>Tipo de movimentação</legend>
+
+            <div className="transactions-filter-options">
+              {transactionTypeOptions.map(option => (
+                <label
+                  key={option.value}
+                  className="transactions-filter-option"
+                >
+                  <input
+                    type="radio"
+                    name="transaction-filter-type"
+                    value={option.value}
+                    checked={draftFilters.type === option.value}
+                    onChange={() => {
+                      setDraftFilters(previous => ({
+                        ...previous,
+                        type: option.value,
+                      }))
+
+                      setFilterError('')
+                    }}
+                  />
+
+                  <span>{option.label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <div className="transactions-filter-dates">
+            <div className="form-field">
+              <label htmlFor="transactions-start-date">
+                Data inicial
+              </label>
+
+              <input
+                id="transactions-start-date"
+                type="date"
+                min="0001-01-01"
+                max="9999-12-31"
+                value={draftFilters.startDate}
+                onChange={event => {
+                  setDraftFilters(previous => ({
+                    ...previous,
+                    startDate: event.target.value,
+                  }))
+
+                  setFilterError('')
+                }}
+              />
+            </div>
+
+            <div className="form-field">
+              <label htmlFor="transactions-end-date">
+                Data final
+              </label>
+
+              <input
+                id="transactions-end-date"
+                type="date"
+                min="0001-01-01"
+                max="9999-12-31"
+                value={draftFilters.endDate}
+                onChange={event => {
+                  setDraftFilters(previous => ({
+                    ...previous,
+                    endDate: event.target.value,
+                  }))
+
+                  setFilterError('')
+                }}
+              />
+            </div>
+          </div>
+
+          <p className="transactions-filter-hint">
+            Deixe as duas datas vazias para consultar todos os períodos.
+          </p>
+
+          {filterError && (
+            <p className="auth-form-error" role="alert">
+              {filterError}
+            </p>
+          )}
+
+          <div className="transactions-filter-actions">
+            <button
+              className="transactions-pagination-button transactions-clear-button"
+              type="button"
+              onClick={handleClearFilters}
+            >
+              Limpar filtros
+            </button>
+
+            <button
+              className="transactions-primary-button"
+              type="submit"
+            >
+              Aplicar filtros
+            </button>
+          </div>
+        </form>
+      </section>
+
+      <p className="transactions-applied-filters">
+        <strong>Filtros aplicados: </strong>
+
+        {appliedFilters.type === 'INCOME'
+          ? 'Receitas'
+          : appliedFilters.type === 'EXPENSE'
+            ? 'Despesas'
+            : 'Todas as movimentações'}
+
+        {' · '}
+
+        {appliedFilters.startDate && appliedFilters.endDate
+          ? `${formatDate(appliedFilters.startDate)} até ${formatDate(appliedFilters.endDate)}`
+          : 'Todos os períodos'}
+      </p>
+
+      <TransactionResults
+        key={appliedQuery.revision}
+        walletId={walletId}
+        categories={categories}
+        filters={appliedFilters}
+      />
+    </>
   )
 }
 
