@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent  } from 'react'
+import { useEffect, useRef, useState, type FormEvent  } from 'react'
 import { Link, useNavigate } from 'react-router'
 import TransactionCreateForm from '../components/TransactionCreateForm'
 import { clearSession } from '../services/authService'
@@ -7,7 +7,7 @@ import { listWallets, WalletSessionExpiredError, type Wallet, } from '../service
 
 import { listCategories, CategorySessionExpiredError, type Category, type TransactionType, } from '../services/categoryService'
 
-import { listTransactions, TransactionSessionExpiredError, type PagedTransactions, type TransactionFilters, type Transaction, } from '../services/transactionService'
+import { listTransactions, deleteTransaction, TransactionSessionExpiredError, type PagedTransactions, type TransactionFilters, type Transaction, } from '../services/transactionService'
 
 import './TransactionsPage.css'
 
@@ -23,12 +23,13 @@ interface TransactionsPanelProps {
 interface TransactionResultsProps extends TransactionsPanelProps {
   filters: TransactionFilters
   onEdit: (transaction: Transaction) => void
+  onDelete: (transaction: Transaction) => void
   actionsDisabled: boolean
 }
 
-interface TransactionFormPanelProps extends TransactionsPanelProps {
-  isTransactionFormOpen: boolean
-  onTransactionFormChange: (open: boolean) => void
+interface TransactionActionPanelProps extends TransactionsPanelProps {
+  isTransactionActionOpen: boolean
+  onTransactionActionChange: (open: boolean) => void
 }
 
 const EMPTY_FILTERS: TransactionFilters = {
@@ -99,6 +100,7 @@ function TransactionResults({
   categories,
   filters,
   onEdit,
+  onDelete,
   actionsDisabled,
 }: TransactionResultsProps) {
   const [state, setState] = useState<TransactionsState>({
@@ -345,6 +347,31 @@ function TransactionResults({
 
                         <span>Editar</span>
                       </button>
+
+                      <button
+                        className="transaction-action-button transaction-action-button--danger"
+                        type="button"
+                        disabled={actionsDisabled}
+                        aria-label={`Excluir transação: ${transaction.description}`}
+                        onClick={() => onDelete(transaction)}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 6H21" />
+                          <path d="M8 6V4H16V6" />
+                          <path d="M5 6L6 20H18L19 6" />
+                          <path d="M10 10V16M14 10V16" />
+                        </svg>
+
+                        <span>Excluir</span>
+                      </button>
                     </td>
                   </tr>
                 )
@@ -389,9 +416,9 @@ function TransactionResults({
 function TransactionsPanel({
   walletId,
   categories,
-  isTransactionFormOpen,
-  onTransactionFormChange,
-}: TransactionFormPanelProps) {
+  isTransactionActionOpen,
+  onTransactionActionChange,
+}: TransactionActionPanelProps) {
   const [draftFilters, setDraftFilters] = useState<TransactionFilters>(EMPTY_FILTERS)
 
   const [appliedQuery, setAppliedQuery] = useState({
@@ -403,7 +430,26 @@ function TransactionsPanel({
 
   const [successMessage, setSuccessMessage] = useState('')
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null)
+  const [deleteError, setDeleteError] = useState('')
+  const [isDeleting, setIsDeleting] = useState(false)
+  const deleteCancelRef = useRef<HTMLButtonElement>(null)
+  const deleteControllerRef = useRef<AbortController | null>(null)
+  const navigate = useNavigate()
   const appliedFilters = appliedQuery.filters
+
+  useEffect(() => {
+    if (deleteTarget !== null) {
+      deleteCancelRef.current?.focus()
+    }
+  }, [deleteTarget])
+
+  useEffect(() => {
+    return () => {
+      deleteControllerRef.current?.abort()
+    }
+  }, [])
+
 
   function handleApplyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -439,28 +485,28 @@ function TransactionsPanel({
   }
 
   function handleOpenCreateForm() {
-    if (isTransactionFormOpen) {
+    if (isTransactionActionOpen) {
       return
     }
 
     setEditingTransaction(null)
     setSuccessMessage('')
-    onTransactionFormChange(true)
+    onTransactionActionChange(true)
   }
 
   function handleOpenEditForm(transaction: Transaction) {
-    if (isTransactionFormOpen) {
+    if (isTransactionActionOpen) {
       return
     }
 
     setEditingTransaction(transaction)
     setSuccessMessage('')
-    onTransactionFormChange(true)
+    onTransactionActionChange(true)
   }
 
   function handleCloseTransactionForm() {
     setEditingTransaction(null)
-    onTransactionFormChange(false)
+    onTransactionActionChange(false)
   }
 
   function handleTransactionSaved() {
@@ -471,13 +517,91 @@ function TransactionsPanel({
     handleClearFilters()
   }
 
+  function handleOpenDeleteConfirmation(transaction: Transaction) {
+    if (isTransactionActionOpen || deleteControllerRef.current) {
+      return
+    }
+
+    setEditingTransaction(null)
+    setDeleteTarget(transaction)
+    setDeleteError('')
+    setSuccessMessage('')
+
+    onTransactionActionChange(true)
+  }
+
+  function handleCancelDelete() {
+    if (deleteControllerRef.current) {
+      return
+    }
+
+    if (deleteError) {
+      setAppliedQuery(previous => ({
+        ...previous,
+        revision: previous.revision + 1,
+      }))
+    }
+
+    setDeleteTarget(null)
+    setDeleteError('')
+
+    onTransactionActionChange(false)
+  }
+
+  async function handleDeleteTransaction() {
+    if (!deleteTarget || deleteControllerRef.current) {
+      return
+    }
+
+    setDeleteError('')
+    setSuccessMessage('')
+
+    const controller = new AbortController()
+
+    deleteControllerRef.current = controller
+    setIsDeleting(true)
+
+    try {
+      await deleteTransaction(deleteTarget.id, controller.signal,)
+
+      if (controller.signal.aborted) {
+        return
+      }
+
+      setDeleteTarget(null)
+      setSuccessMessage('Transação excluída com sucesso!')
+
+      onTransactionActionChange(false)
+
+      handleClearFilters()
+    } catch (error: unknown) {
+      if (controller.signal.aborted) {
+        return
+      }
+
+      if (error instanceof TransactionSessionExpiredError) {
+        clearSession()
+        navigate('/login', { replace: true })
+        return
+      }
+
+      setDeleteError(error instanceof Error ? error.message : 'Não foi possível excluir a transação.',)
+    } finally {
+      deleteControllerRef.current = null
+
+      if (!controller.signal.aborted) {
+        setIsDeleting(false)
+      }
+    }
+  }
+
   return (
     <>
       <div className="transactions-create-toolbar">
         <button
           className="transactions-primary-button transactions-create-button"
           type="button"
-          disabled={isTransactionFormOpen}
+          disabled={isTransactionActionOpen}
           onClick={handleOpenCreateForm}
         >
           <svg
@@ -504,7 +628,103 @@ function TransactionsPanel({
         </p>
       )}
 
-      {isTransactionFormOpen && (
+      {deleteTarget && (
+        <section
+          className="transactions-filter-panel transaction-delete-panel"
+          aria-labelledby="transaction-delete-title"
+          aria-busy={isDeleting}
+        >
+          <div className="transaction-delete-icon">
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.8"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 6H21" />
+              <path d="M8 6V4H16V6" />
+              <path d="M5 6L6 20H18L19 6" />
+              <path d="M10 10V16M14 10V16" />
+            </svg>
+          </div>
+
+          <div className="transactions-filter-heading">
+            <h2 id="transaction-delete-title">
+              Excluir transação?
+            </h2>
+
+            <p>
+              Tem certeza de que deseja excluir esta movimentação?
+            </p>
+          </div>
+
+          <dl className="transaction-delete-details">
+            <div>
+              <dt>Descrição</dt>
+              <dd>{deleteTarget.description}</dd>
+            </div>
+
+            <div>
+              <dt>Tipo</dt>
+              <dd>
+                {deleteTarget.type === 'INCOME' ? 'Receita' : 'Despesa'}
+              </dd>
+            </div>
+
+            <div>
+              <dt>Valor</dt>
+              <dd className={`transaction-delete-amount transaction-delete-amount--${
+                deleteTarget.type === 'INCOME' ? 'income' : 'expense'
+              }`}>
+                {deleteTarget.type === 'INCOME' ? '+' : '−'}{' '}
+                {formatCurrency(deleteTarget.amount)}
+              </dd>
+            </div>
+
+            <div>
+              <dt>Data</dt>
+              <dd>{formatDate(deleteTarget.transactionDate)}</dd>
+            </div>
+          </dl>
+
+          <p className="transaction-delete-warning">
+            Esta ação não poderá ser desfeita.
+            O saldo e o resumo financeiro da carteira serão atualizados.
+          </p>
+
+          {deleteError && (
+            <p className="auth-form-error" role="alert">
+              {deleteError}
+            </p>
+          )}
+
+          <div className="transactions-filter-actions">
+            <button
+              ref={deleteCancelRef}
+              className="transactions-pagination-button"
+              type="button"
+              disabled={isDeleting}
+              onClick={handleCancelDelete}
+            >
+              Cancelar
+            </button>
+
+            <button
+              className="transactions-primary-button transaction-delete-button"
+              type="button"
+              disabled={isDeleting}
+              onClick={handleDeleteTransaction}
+            >
+              {isDeleting ? 'Excluindo transação...' : 'Excluir transação'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {isTransactionActionOpen && !deleteTarget && (
         <TransactionCreateForm
           key={editingTransaction?.id ?? 'create'}
           walletId={walletId}
@@ -660,7 +880,8 @@ function TransactionsPanel({
         categories={categories}
         filters={appliedFilters}
         onEdit={handleOpenEditForm}
-        actionsDisabled={isTransactionFormOpen}
+        onDelete={handleOpenDeleteConfirmation}
+        actionsDisabled={isTransactionActionOpen}
       />
     </>
   )
@@ -670,7 +891,7 @@ export default function TransactionsPage() {
   const [wallets, setWallets] = useState<Wallet[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [selectedWalletId, setSelectedWalletId] = useState<number | null>(null)
-  const [isTransactionFormOpen, setIsTransactionFormOpen] = useState(false)
+  const [isTransactionActionOpen, setIsTransactionActionOpen] = useState(false)
   const [status, setStatus] = useState<PageStatus>('loading')
   const [errorMessage, setErrorMessage] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -822,7 +1043,7 @@ export default function TransactionsPage() {
               <select
                 id="transactions-wallet"
                 value={selectedWallet.id}
-                disabled={isTransactionFormOpen}
+                disabled={isTransactionActionOpen}
                 onChange={event => {
                   setSelectedWalletId(Number(event.target.value))
                 }}
@@ -840,8 +1061,8 @@ export default function TransactionsPage() {
             key={selectedWallet.id}
             walletId={selectedWallet.id}
             categories={categories}
-            isTransactionFormOpen={isTransactionFormOpen}
-            onTransactionFormChange={setIsTransactionFormOpen}
+            isTransactionActionOpen={isTransactionActionOpen}
+            onTransactionActionChange={setIsTransactionActionOpen}
           />
         </>
       )}

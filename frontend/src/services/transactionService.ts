@@ -286,3 +286,59 @@ export async function updateTransaction(
     throw new Error('Não foi possível confirmar a atualização da transação. Consulte a listagem antes de tentar novamente.',)
   }
 }
+
+export async function deleteTransaction(
+  transactionId: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  const token = getAccessToken()
+
+  if (!token) {
+    throw new TransactionSessionExpiredError()
+  }
+
+  let response: Response
+
+  try {
+    response = await fetch(
+      `${TRANSACTIONS_API_URL}/${transactionId}`,
+      {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        signal,
+      },
+    )
+  } catch {
+    throw new Error('Não foi possível confirmar a exclusão. Verifique sua conexão e consulte a listagem antes de tentar novamente.',)
+  }
+
+  if (response.status === 401) {
+    throw new TransactionSessionExpiredError()
+  }
+
+  if (response.status === 403) {
+    throw new Error('Você não possui permissão para excluir esta transação.',)
+  }
+
+  if (response.status === 404) {
+    throw new Error('Transação indisponível ou sem permissão de acesso.',)
+  }
+
+  if (response.status === 400 || response.status === 409 || response.status === 422) {
+    const errorBody: unknown = await response
+      .json()
+      .catch(() => null)
+
+    if (typeof errorBody === 'object' && errorBody !== null && 'message' in errorBody && typeof errorBody.message === 'string') {
+      throw new Error(errorBody.message)
+    }
+
+    throw new Error('Não foi possível excluir a transação devido às regras de negócio.')
+  }
+
+  if (response.status !== 204) {
+    throw new Error('Não foi possível confirmar a exclusão da transação. Consulte a listagem antes de tentar novamente.',)
+  }
+}

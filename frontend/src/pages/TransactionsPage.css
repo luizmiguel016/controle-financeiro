@@ -387,47 +387,6 @@
   }
 }
 
-/* Responsividade */
-
-@media (max-width: 640px) {
-  .transactions-wallet-field {
-    max-width: none;
-  }
-
-  .transactions-table th,
-  .transactions-table td {
-    padding: 14px;
-  }
-
-  .transactions-pagination {
-    flex-direction: column;
-    align-items: stretch;
-
-    padding: 16px;
-  }
-
-  .transactions-pagination p {
-    text-align: center;
-  }
-
-  .transactions-pagination-actions {
-    width: 100%;
-  }
-
-  .transactions-pagination-button {
-    flex: 1;
-    min-height: 44px;
-  }
-
-  .transactions-state {
-    padding: 28px 20px;
-  }
-
-  .transactions-primary-button {
-    width: 100%;
-  }
-}
-
 .transactions-filter-panel {
   margin-bottom: 20px;
   padding: 24px;
@@ -761,7 +720,7 @@
 /* Ações das transações */
 
 .transactions-table {
-  min-width: 820px;
+  min-width: 950px;
 }
 
 .transactions-table .transaction-actions-column {
@@ -824,6 +783,146 @@
   cursor: not-allowed;
 }
 
+/* Botão de exclusão na tabela */
+
+.transaction-actions .transaction-action-button + .transaction-action-button {
+  margin-left: 8px;
+}
+
+.transaction-action-button--danger {
+  color: #b63d3d;
+}
+
+.transaction-action-button--danger:hover:not(:disabled) {
+  border-color: #e7b6b6;
+
+  background: #fff0ed;
+  color: #a42d2d;
+}
+
+.transaction-action-button--danger:focus-visible {
+  outline-color: #b63d3d;
+}
+
+/* Painel de confirmação */
+
+.transaction-delete-panel {
+  border-color: #efc5c5;
+}
+
+.transaction-delete-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  width: 52px;
+  height: 52px;
+
+  margin-bottom: 18px;
+
+  border-radius: 12px;
+
+  background: #fff0ed;
+  color: #b63d3d;
+}
+
+.transaction-delete-icon svg {
+  width: 26px;
+  height: 26px;
+}
+
+.transaction-delete-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+
+  margin: 0 0 20px;
+  padding: 18px;
+
+  border: 1px solid #e5eaf0;
+  border-radius: 10px;
+
+  background: #f8fafc;
+}
+
+.transaction-delete-details dt {
+  margin-bottom: 6px;
+
+  color: var(--text-secondary);
+
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.transaction-delete-details dd {
+  margin: 0;
+
+  color: var(--text-primary);
+
+  font-size: 15px;
+  font-weight: 600;
+
+  overflow-wrap: anywhere;
+}
+
+.transaction-delete-details .transaction-delete-amount--income {
+  color: #18775b;
+}
+
+.transaction-delete-details .transaction-delete-amount--expense {
+  color: #b63d3d;
+}
+
+.transaction-delete-warning {
+  margin-bottom: 20px;
+  padding: 14px 16px;
+
+  border: 1px solid #efc5c5;
+  border-radius: 8px;
+
+  background: #fff3f2;
+  color: #a42d2d;
+
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.transaction-delete-panel .auth-form-error {
+  margin-bottom: 20px;
+}
+
+/* Botão de confirmação */
+
+.transactions-primary-button.transaction-delete-button {
+  background: #c03939;
+}
+
+.transactions-primary-button.transaction-delete-button:hover:not(:disabled) {
+  background: #a82f2f;
+}
+
+.transactions-primary-button.transaction-delete-button:focus-visible {
+  outline-color: #c03939;
+}
+
+.transactions-primary-button.transaction-delete-button:disabled {
+  background: #c03939;
+  opacity: 0.55;
+}
+
+/* Responsividade */
+
+@media (max-width: 640px) {
+  .transaction-delete-details {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .transaction-delete-panel .transactions-filter-actions button {
+    min-height: 44px;
+  }
+}
+
 @media (max-width: 640px) {
   .transaction-action-button {
     min-height: 44px;
@@ -856,5 +955,44 @@
   .transaction-create-fields {
     grid-template-columns: 1fr;
     gap: 16px;
+  }
+}
+
+@media (max-width: 640px) {
+  .transactions-wallet-field {
+    max-width: none;
+  }
+
+  .transactions-table th,
+  .transactions-table td {
+    padding: 14px;
+  }
+
+  .transactions-pagination {
+    flex-direction: column;
+    align-items: stretch;
+
+    padding: 16px;
+  }
+
+  .transactions-pagination p {
+    text-align: center;
+  }
+
+  .transactions-pagination-actions {
+    width: 100%;
+  }
+
+  .transactions-pagination-button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .transactions-state {
+    padding: 28px 20px;
+  }
+
+  .transactions-primary-button {
+    width: 100%;
   }
 }
