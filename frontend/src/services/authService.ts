@@ -7,6 +7,13 @@ interface TokenResponse {
   tokenType: string
 }
 
+export interface CurrentUser {
+  id: number
+  name: string
+  email: string
+  createdAt: string
+}
+
 interface RegisterRequest {
   name: string
   email: string
@@ -151,4 +158,52 @@ export async function checkSession(
   }
 
   return true
+}
+
+export async function getCurrentUser(
+  signal?: AbortSignal,
+): Promise<CurrentUser | null> {
+  const token = getAccessToken()
+
+  if (!token) {
+    return null
+  }
+
+  let response: Response
+
+  try {
+    response = await fetch(`${API_BASE_URL}/me`, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      cache: 'no-store',
+      signal,
+    })
+  } catch {
+    throw new Error('Não foi possível consultar o usuário autenticado.')
+  }
+
+  if (response.status === 401 || response.status === 403) {
+    return null
+  }
+
+  if (!response.ok) {
+    throw new Error('Não foi possível identificar o usuário autenticado.')
+  }
+
+  const data: unknown = await response.json()
+
+  if (typeof data !== 'object' || data === null || !('id' in data) || typeof data.id !== 'number' || !Number.isSafeInteger(data.id) ||
+    data.id <= 0 || !('name' in data) || typeof data.name !== 'string' || !('email' in data) || typeof data.email !== 'string' ||
+    !('createdAt' in data) || typeof data.createdAt !== 'string') {
+    throw new Error('O servidor retornou um usuário inválido.')
+  }
+
+  return {
+    id: data.id,
+    name: data.name,
+    email: data.email,
+    createdAt: data.createdAt,
+  }
 }
