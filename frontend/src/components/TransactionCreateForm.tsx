@@ -5,12 +5,13 @@ import { clearSession } from '../services/authService'
 
 import type { Category, TransactionType, } from '../services/categoryService'
 
-import { createTransaction, TransactionSessionExpiredError, } from '../services/transactionService'
+import { createTransaction, updateTransaction, TransactionSessionExpiredError, type Transaction, type TransactionCreationRequest, } from '../services/transactionService'
 
 interface TransactionCreateFormProps {
   walletId: number
   categories: Category[]
-  onCreated: () => void
+  transaction?: Transaction
+  onSaved: () => void
   onCancel: () => void
 }
 
@@ -37,18 +38,34 @@ function isValidTransactionDate(value: string): boolean {
 export default function TransactionCreateForm({
   walletId,
   categories,
-  onCreated,
+  transaction,
+  onSaved,
   onCancel,
 }: TransactionCreateFormProps) {
-  const [description, setDescription] = useState('')
-  const [amount, setAmount] = useState('')
+  const isEditing = transaction !== undefined
+  const [description, setDescription] = useState(transaction?.description ?? '',)
 
-  const [type, setType] = useState<TransactionType | ''>('')
+  const [amount, setAmount] = useState(transaction? transaction.amount.toFixed(2).replace('.', ',') : '',)
 
-  const [transactionDate, setTransactionDate] = useState(getTodayDate)
+  const [type, setType] = useState<TransactionType | ''>(transaction?.type ?? '',)
 
-  const [categoryId, setCategoryId] = useState('')
+  const [transactionDate, setTransactionDate] = useState(() => 
+    transaction?.transactionDate ?? getTodayDate(),
+  )
 
+  const [categoryId, setCategoryId] = useState(() => {
+    if (!transaction) {
+      return ''
+    }
+
+    const categoryExists = categories.some(
+      category =>
+        category.id === transaction.categoryId &&
+        category.type === transaction.type,
+    )
+
+    return categoryExists ? String(transaction.categoryId) : ''
+  })
   const [formError, setFormError] = useState('')
   const [isSubmitting, setIsSubmitting] = useState(false)
 
@@ -147,23 +164,33 @@ export default function TransactionCreateForm({
     setIsSubmitting(true)
 
     try {
-      await createTransaction(
-        {
-          description: normalizedDescription,
-          amount: numericAmount,
-          type,
-          transactionDate,
-          walletId,
-          categoryId: selectedCategory.id,
-        },
-        controller.signal,
-      )
+      const request: TransactionCreationRequest = {
+        description: normalizedDescription,
+        amount: numericAmount,
+        type,
+        transactionDate,
+        walletId,
+        categoryId: selectedCategory.id,
+      }
+
+      if (transaction) {
+        await updateTransaction(
+          transaction.id,
+          request,
+          controller.signal,
+        )
+      } else {
+        await createTransaction(
+          request,
+          controller.signal,
+        )
+      }
 
       if (controller.signal.aborted) {
         return
       }
 
-      onCreated()
+      onSaved()
     } catch (error: unknown) {
       if (controller.signal.aborted) {
         return
@@ -175,7 +202,7 @@ export default function TransactionCreateForm({
         return
       }
 
-      setFormError(error instanceof Error ? error.message : 'Não foi possível cadastrar a transação.',)
+      setFormError(error instanceof Error ? error.message : isEditing ? 'Não foi possível atualizar a transação.' : 'Não foi possível cadastrar a transação.',)
     } finally {
       submissionControllerRef.current = null
 
@@ -192,11 +219,11 @@ export default function TransactionCreateForm({
     >
       <div className="transactions-filter-heading">
         <h2 id="transaction-create-title">
-          Nova transação
+          {isEditing ? 'Editar transação' : 'Nova transação'}
         </h2>
 
         <p>
-          Registre uma receita ou despesa na carteira selecionada.
+          {isEditing? 'Atualize as informações da movimentação selecionada.' : 'Registre uma receita ou despesa na carteira selecionada.'}
         </p>
       </div>
 
@@ -327,6 +354,17 @@ export default function TransactionCreateForm({
                 </option>
               ))}
             </select>
+            {transaction &&
+              type === transaction.type &&
+              !categoryId &&
+              !availableCategories.some(
+                category => category.id === transaction.categoryId,
+              ) && (
+                <p className="transactions-filter-hint">
+                  A categoria original não está disponível.
+                  Selecione uma categoria compatível para continuar.
+                </p>
+              )}
 
             {type && availableCategories.length === 0 && (
               <p className="transactions-filter-hint">
@@ -364,9 +402,13 @@ export default function TransactionCreateForm({
             type="submit"
             disabled={isSubmitting}
           >
-            {isSubmitting
-              ? 'Cadastrando transação...'
-              : 'Cadastrar transação'}
+            {isEditing
+              ? isSubmitting
+                ? 'Salvando alterações...'
+                : 'Salvar alterações'
+              : isSubmitting
+                ? 'Cadastrando transação...'
+                : 'Cadastrar transação'}
           </button>
         </div>
       </form>

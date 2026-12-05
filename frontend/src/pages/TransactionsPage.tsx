@@ -7,7 +7,7 @@ import { listWallets, WalletSessionExpiredError, type Wallet, } from '../service
 
 import { listCategories, CategorySessionExpiredError, type Category, type TransactionType, } from '../services/categoryService'
 
-import { listTransactions, TransactionSessionExpiredError, type PagedTransactions, type TransactionFilters} from '../services/transactionService'
+import { listTransactions, TransactionSessionExpiredError, type PagedTransactions, type TransactionFilters, type Transaction, } from '../services/transactionService'
 
 import './TransactionsPage.css'
 
@@ -22,11 +22,13 @@ interface TransactionsPanelProps {
 
 interface TransactionResultsProps extends TransactionsPanelProps {
   filters: TransactionFilters
+  onEdit: (transaction: Transaction) => void
+  actionsDisabled: boolean
 }
 
-interface TransactionCreationPanelProps extends TransactionsPanelProps {
-  isCreateFormOpen: boolean
-  onCreateFormChange: (open: boolean) => void
+interface TransactionFormPanelProps extends TransactionsPanelProps {
+  isTransactionFormOpen: boolean
+  onTransactionFormChange: (open: boolean) => void
 }
 
 const EMPTY_FILTERS: TransactionFilters = {
@@ -96,6 +98,8 @@ function TransactionResults({
   walletId,
   categories,
   filters,
+  onEdit,
+  actionsDisabled,
 }: TransactionResultsProps) {
   const [state, setState] = useState<TransactionsState>({
     status: 'loading',
@@ -263,6 +267,12 @@ function TransactionResults({
                 >
                   Valor
                 </th>
+                <th
+                  scope="col"
+                  className="transaction-actions-column"
+                >
+                  Ações
+                </th>
               </tr>
             </thead>
 
@@ -312,6 +322,30 @@ function TransactionResults({
                       {isIncome ? '+' : '−'}{' '}
                       {formatCurrency(transaction.amount)}
                     </td>
+                    <td className="transaction-actions">
+                      <button
+                        className="transaction-action-button"
+                        type="button"
+                        disabled={actionsDisabled}
+                        aria-label={`Editar transação: ${transaction.description}`}
+                        onClick={() => onEdit(transaction)}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 20H20" />
+                          <path d="M16 4L20 8L9 19L4 20L5 15L16 4Z" />
+                        </svg>
+
+                        <span>Editar</span>
+                      </button>
+                    </td>
                   </tr>
                 )
               })}
@@ -355,9 +389,9 @@ function TransactionResults({
 function TransactionsPanel({
   walletId,
   categories,
-  isCreateFormOpen,
-  onCreateFormChange,
-}: TransactionCreationPanelProps) {
+  isTransactionFormOpen,
+  onTransactionFormChange,
+}: TransactionFormPanelProps) {
   const [draftFilters, setDraftFilters] = useState<TransactionFilters>(EMPTY_FILTERS)
 
   const [appliedQuery, setAppliedQuery] = useState({
@@ -368,7 +402,7 @@ function TransactionsPanel({
   const [filterError, setFilterError] = useState('')
 
   const [successMessage, setSuccessMessage] = useState('')
-
+  const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
   const appliedFilters = appliedQuery.filters
 
   function handleApplyFilters(event: FormEvent<HTMLFormElement>) {
@@ -405,18 +439,34 @@ function TransactionsPanel({
   }
 
   function handleOpenCreateForm() {
+    if (isTransactionFormOpen) {
+      return
+    }
+
+    setEditingTransaction(null)
     setSuccessMessage('')
-    onCreateFormChange(true)
+    onTransactionFormChange(true)
   }
 
-  function handleCloseCreateForm() {
-    onCreateFormChange(false)
+  function handleOpenEditForm(transaction: Transaction) {
+    if (isTransactionFormOpen) {
+      return
+    }
+
+    setEditingTransaction(transaction)
+    setSuccessMessage('')
+    onTransactionFormChange(true)
   }
 
-  function handleTransactionCreated() {
-    onCreateFormChange(false)
+  function handleCloseTransactionForm() {
+    setEditingTransaction(null)
+    onTransactionFormChange(false)
+  }
 
-    setSuccessMessage('Transação cadastrada com sucesso!')
+  function handleTransactionSaved() {
+    setSuccessMessage(editingTransaction ? 'Transação atualizada com sucesso!' : 'Transação cadastrada com sucesso!',)
+
+    handleCloseTransactionForm()
 
     handleClearFilters()
   }
@@ -427,7 +477,7 @@ function TransactionsPanel({
         <button
           className="transactions-primary-button transactions-create-button"
           type="button"
-          disabled={isCreateFormOpen}
+          disabled={isTransactionFormOpen}
           onClick={handleOpenCreateForm}
         >
           <svg
@@ -454,12 +504,14 @@ function TransactionsPanel({
         </p>
       )}
 
-      {isCreateFormOpen && (
+      {isTransactionFormOpen && (
         <TransactionCreateForm
+          key={editingTransaction?.id ?? 'create'}
           walletId={walletId}
           categories={categories}
-          onCreated={handleTransactionCreated}
-          onCancel={handleCloseCreateForm}
+          transaction={editingTransaction ?? undefined}
+          onSaved={handleTransactionSaved}
+          onCancel={handleCloseTransactionForm}
         />
       )}
 
@@ -607,6 +659,8 @@ function TransactionsPanel({
         walletId={walletId}
         categories={categories}
         filters={appliedFilters}
+        onEdit={handleOpenEditForm}
+        actionsDisabled={isTransactionFormOpen}
       />
     </>
   )
@@ -616,7 +670,7 @@ export default function TransactionsPage() {
   const [wallets, setWallets] = useState<Wallet[]>([])
   const [categories, setCategories] = useState<Category[]>([])
   const [selectedWalletId, setSelectedWalletId] = useState<number | null>(null)
-  const [isCreateFormOpen, setIsCreateFormOpen] = useState(false)
+  const [isTransactionFormOpen, setIsTransactionFormOpen] = useState(false)
   const [status, setStatus] = useState<PageStatus>('loading')
   const [errorMessage, setErrorMessage] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -768,7 +822,7 @@ export default function TransactionsPage() {
               <select
                 id="transactions-wallet"
                 value={selectedWallet.id}
-                disabled={isCreateFormOpen}
+                disabled={isTransactionFormOpen}
                 onChange={event => {
                   setSelectedWalletId(Number(event.target.value))
                 }}
@@ -786,8 +840,8 @@ export default function TransactionsPage() {
             key={selectedWallet.id}
             walletId={selectedWallet.id}
             categories={categories}
-            isCreateFormOpen={isCreateFormOpen}
-            onCreateFormChange={setIsCreateFormOpen}
+            isTransactionFormOpen={isTransactionFormOpen}
+            onTransactionFormChange={setIsTransactionFormOpen}
           />
         </>
       )}

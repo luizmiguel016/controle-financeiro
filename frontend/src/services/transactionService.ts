@@ -2,6 +2,7 @@ import { getAccessToken } from './authService'
 import type { TransactionType } from './categoryService'
 
 const API_BASE_URL = '/api/v1/wallets'
+const TRANSACTIONS_API_URL = '/api/v1/transactions'
 const PAGE_SIZE = 10
 
 export interface Transaction {
@@ -39,6 +40,8 @@ export interface TransactionCreationRequest {
   walletId: number
   categoryId: number
 }
+
+export type TransactionUpdateRequest = TransactionCreationRequest
 
 export class TransactionSessionExpiredError extends Error {
   constructor() {
@@ -214,5 +217,72 @@ export async function createTransaction(
 
   if (response.status !== 201) {
     throw new Error('Não foi possível confirmar o cadastro da transação. Consulte a listagem antes de tentar novamente.',)
+  }
+}
+
+export async function updateTransaction(
+  transactionId: number,
+  request: TransactionUpdateRequest,
+  signal?: AbortSignal,
+): Promise<void> {
+  const token = getAccessToken()
+
+  if (!token) {
+    throw new TransactionSessionExpiredError()
+  }
+
+  let response: Response
+
+  try {
+    response = await fetch(
+      `${TRANSACTIONS_API_URL}/${transactionId}`,
+      {
+        method: 'PUT',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          ...request,
+          description: request.description.trim(),
+        }),
+        signal,
+      },
+    )
+  } catch {
+    throw new Error('Não foi possível confirmar a atualização. Verifique sua conexão e consulte a listagem antes de tentar novamente.',)
+  }
+
+  if (response.status === 401) {
+    throw new TransactionSessionExpiredError()
+  }
+
+  if (response.status === 403) {
+    throw new Error('Você não possui permissão para editar esta transação.',)
+  }
+
+  if (response.status === 404) {
+    throw new Error('Transação, carteira ou categoria indisponível.',)
+  }
+
+  if (response.status === 400 || response.status === 409 || response.status === 422) {
+    const errorBody: unknown = await response
+      .json()
+      .catch(() => null)
+
+    if (
+      typeof errorBody === 'object' &&
+      errorBody !== null &&
+      'message' in errorBody &&
+      typeof errorBody.message === 'string'
+    ) {
+      throw new Error(errorBody.message)
+    }
+
+    throw new Error('Verifique os dados informados.')
+  }
+
+  if (response.status !== 200) {
+    throw new Error('Não foi possível confirmar a atualização da transação. Consulte a listagem antes de tentar novamente.',)
   }
 }
