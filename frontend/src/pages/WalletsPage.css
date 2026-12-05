@@ -415,7 +415,186 @@
   outline-color: #c03939;
 }
 
+/* Cabeçalho do painel de membros */
+
+.wallet-members-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+
+  margin-bottom: 24px;
+}
+
+.wallet-members-header .wallet-create-heading {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.wallet-members-header strong {
+  overflow-wrap: anywhere;
+}
+
+.wallet-members-header button {
+  flex-shrink: 0;
+}
+
+/* Quantidade de membros */
+
+.wallet-members-count {
+  margin-bottom: 16px;
+
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* Listagem de membros */
+
+.wallet-members-list {
+  margin: 0;
+  padding: 0;
+
+  border: 1px solid #e5eaf0;
+  border-radius: 12px;
+
+  list-style: none;
+}
+
+.wallet-member-item {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+
+  min-width: 0;
+  padding: 20px;
+}
+
+.wallet-member-item + .wallet-member-item {
+  border-top: 1px solid #e5eaf0;
+}
+
+/* Avatar */
+
+.wallet-member-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  flex-shrink: 0;
+
+  width: 46px;
+  height: 46px;
+
+  border-radius: 50%;
+
+  background: #e5f6ed;
+  color: #18775b;
+
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* Informações do membro */
+
+.wallet-member-information {
+  flex: 1;
+  min-width: 0;
+}
+
+.wallet-member-information h3 {
+  color: var(--text-primary);
+
+  font-size: 15px;
+  font-weight: 650;
+
+  overflow-wrap: anywhere;
+}
+
+.wallet-member-information p {
+  margin-top: 5px;
+
+  color: var(--text-secondary);
+
+  font-size: 13px;
+  line-height: 1.5;
+
+  overflow-wrap: anywhere;
+}
+
+.wallet-member-joined {
+  display: block;
+
+  margin-top: 7px;
+
+  color: var(--text-secondary);
+
+  font-size: 12px;
+}
+
+/* Papéis dos membros */
+
+.wallet-member-role {
+  flex-shrink: 0;
+
+  padding: 7px 12px;
+
+  border-radius: 6px;
+
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wallet-member-role--owner {
+  color: #18775b;
+  background: #e5f6ed;
+}
+
+.wallet-member-role--editor {
+  color: #255f9b;
+  background: #eaf2ff;
+}
+
+.wallet-member-role--viewer {
+  color: #526174;
+  background: #edf1f5;
+}
+
+/* Estados do painel */
+
+.wallet-members-panel .wallets-state {
+  min-height: 180px;
+
+  box-shadow: none;
+}
+
 /* Responsividade */
+
+@media (max-width: 640px) {
+  .wallet-members-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .wallet-member-item {
+    display: grid;
+
+    grid-template-columns: 40px minmax(0, 1fr);
+    gap: 12px;
+
+    padding: 16px;
+  }
+
+  .wallet-member-avatar {
+    width: 40px;
+    height: 40px;
+  }
+
+  .wallet-member-role {
+    grid-column: 2;
+    justify-self: start;
+  }
+}
 
 @media (max-width: 640px) {
   .wallet-delete-panel .wallet-form-actions button {

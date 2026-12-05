@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 
 import { clearSession } from '../services/authService'
+import WalletMembersPanel from '../components/WalletMembersPanel'
 import { createWallet, deleteWallet, updateWallet, listWallets, WalletSessionExpiredError, type Wallet, } from '../services/walletService'
 
 
@@ -49,9 +50,11 @@ export default function WalletsPage() {
   const [successMessage, setSuccessMessage] = useState('')
   const [editingWalletId, setEditingWalletId] = useState<number | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Wallet | null>(null)
+  const [membersTarget, setMembersTarget] = useState<Wallet | null>(null)
+  const membersTriggerRef = useRef<HTMLButtonElement | null>(null)
   const [deleteError, setDeleteError] = useState('')
   const isEditing = editingWalletId !== null
-  const actionsDisabled = isFormOpen || deleteTarget !== null || isSubmitting
+  const actionsDisabled = isFormOpen || deleteTarget !== null || membersTarget !== null || isSubmitting
   const nameInputRef = useRef<HTMLInputElement>(null)
   const deleteCancelRef = useRef<HTMLButtonElement>(null)
   const submissionControllerRef = useRef<AbortController | null>(null)
@@ -72,6 +75,13 @@ export default function WalletsPage() {
       deleteCancelRef.current?.focus()
     }
   }, [deleteTarget])
+
+  useEffect(() => {
+    if (membersTarget === null) {
+      membersTriggerRef.current?.focus()
+      membersTriggerRef.current = null
+    }
+  }, [membersTarget])
 
   useEffect(() => {
     return () => {
@@ -116,6 +126,24 @@ export default function WalletsPage() {
     setErrorMessage('')
     setStatus('loading')
     setAttempt(value => value + 1)
+  }
+
+  function handleOpenMembers(
+    wallet: Wallet,
+    trigger: HTMLButtonElement,
+  ) {
+    if (actionsDisabled || submissionControllerRef.current) {
+      return
+    }
+
+    membersTriggerRef.current = trigger
+
+    setSuccessMessage('')
+    setMembersTarget(wallet)
+  }
+
+  function handleCloseMembers() {
+    setMembersTarget(null)
   }
 
   function handleOpenCreateForm() {
@@ -325,6 +353,14 @@ export default function WalletsPage() {
         <p className="auth-form-success wallets-success" role="status">
           {successMessage}
         </p>
+      )}
+
+      {membersTarget && (
+        <WalletMembersPanel
+          key={membersTarget.id}
+          wallet={membersTarget}
+          onClose={handleCloseMembers}
+        />
       )}
 
       {deleteTarget && (
@@ -557,6 +593,36 @@ export default function WalletsPage() {
                 </div>
 
                 <div className="wallet-card-actions">
+                  <button
+                    className="wallets-secondary-button wallet-card-action-button"
+                    type="button"
+                    disabled={actionsDisabled}
+                    aria-label={`Consultar membros da carteira: ${wallet.name}`}
+                    onClick={event => handleOpenMembers(
+                      wallet,
+                      event.currentTarget,
+                    )}
+                  >
+                    <svg
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.8"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <circle cx="9" cy="7" r="4" />
+
+                      <path d="M2 21V18A6 6 0 0 1 8 12H10A6 6 0 0 1 16 18V21" />
+
+                      <path d="M17 3A4 4 0 0 1 17 11" />
+
+                      <path d="M22 21V18A6 6 0 0 0 18 12.5" />
+                    </svg>
+
+                    <span>Membros</span>
+                  </button>
                   <button
                     className="wallets-secondary-button wallet-card-action-button"
                     type="button"
