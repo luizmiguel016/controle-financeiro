@@ -16,6 +16,19 @@ export interface WalletSummary {
   balance: number
 }
 
+export interface MonthlyCashFlow {
+  month: number
+  totalIncome: number
+  totalExpense: number
+  balance: number
+}
+
+export interface WalletCashFlowTrend {
+  walletId: number
+  year: number
+  months: MonthlyCashFlow[]
+}
+
 export class WalletSessionExpiredError extends Error {
   constructor() {
     super('Sua sessão expirou. Entre novamente.')
@@ -299,4 +312,91 @@ export async function deleteWallet(
   if (response.status !== 204) {
     throw new Error('Não foi possível confirmar a exclusão da carteira. Consulte a listagem antes de tentar novamente.',)
   }
-}  
+}
+
+function isMonthlyCashFlow(value: unknown): value is MonthlyCashFlow {
+  return (typeof value === 'object' && value !== null && 'month' in value && typeof value.month === 'number' &&
+    Number.isInteger(value.month) && value.month >= 1 && value.month <= 12 && 'totalIncome' in value &&
+    typeof value.totalIncome === 'number' && Number.isFinite(value.totalIncome) && value.totalIncome >= 0 &&
+    'totalExpense' in value && typeof value.totalExpense === 'number' && Number.isFinite(value.totalExpense) &&
+    value.totalExpense >= 0 && 'balance' in value && typeof value.balance === 'number' && Number.isFinite(value.balance)
+  )
+}
+
+export async function getWalletCashFlowTrend(
+  walletId: number,
+  year: number,
+  signal?: AbortSignal,
+): Promise<WalletCashFlowTrend> {
+  const token = getAccessToken()
+
+  if (!token) {
+    throw new WalletSessionExpiredError()
+  }
+
+  const params = new URLSearchParams({
+    year: String(year),
+  })
+
+  let response: Response
+
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/${walletId}/summary/trend?${params.toString()}`,
+      {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+        cache: 'no-store',
+        signal,
+      },
+    )
+  } catch {
+    throw new Error('Não foi possível conectar ao servidor. Tente novamente.',)
+  }
+
+  if (response.status === 401) {
+    throw new WalletSessionExpiredError()
+  }
+
+  if (response.status === 403 || response.status === 404) {
+    throw new Error('Carteira indisponível ou sem permissão de acesso.',)
+  }
+
+  if (response.status === 400 || response.status === 422) {
+    const errorBody: unknown = await response
+      .json()
+      .catch(() => null)
+
+    if (typeof errorBody === 'object' && errorBody !== null && 'message' in errorBody && typeof errorBody.message === 'string'
+    ) {
+      throw new Error(errorBody.message)
+    }
+
+    throw new Error('Verifique o ano informado.')
+  }
+
+  if (!response.ok) {
+    throw new Error('Não foi possível carregar a tendência financeira.',)
+  }
+
+  const data: unknown = await response.json().catch(() => null)
+
+  if (typeof data !== 'object' || data === null || !('walletId' in data) || data.walletId !== walletId || !('year' in data) ||
+    data.year !== year || !('months' in data) || !Array.isArray(data.months)) {
+    throw new Error('O servidor retornou uma resposta inválida.')
+  }
+
+  const months: unknown[] = data.months
+
+  if (months.length !== 12 || !months.every(isMonthlyCashFlow) || months.some((month, index) => month.month !== index + 1)) {
+    throw new Error('O servidor retornou dados mensais inválidos.',)
+  }
+
+  return {
+    walletId,
+    year,
+    months,
+  }
+}

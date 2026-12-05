@@ -1,6 +1,6 @@
 import { useEffect, useState  } from 'react'
 import { Link, useNavigate } from 'react-router'
-
+import WalletTrendPanel from '../components/WalletTrendPanel'
 import { clearSession } from '../services/authService'
 import { listWallets, getWalletSummary, WalletSessionExpiredError, type Wallet, type WalletSummary, } from '../services/walletService'
 
@@ -364,6 +364,11 @@ export default function DashboardPage() {
 
           <WalletSummaryPanel
             key={selectedWallet.id}
+            walletId={selectedWallet.id}
+          />
+
+          <WalletTrendPanel
+            key={`trend-${selectedWallet.id}`}
             walletId={selectedWallet.id}
           />
         </>
