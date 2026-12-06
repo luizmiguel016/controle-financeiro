@@ -910,6 +910,55 @@
   opacity: 0.55;
 }
 
+/* Permissões da carteira */
+
+.transactions-permission-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+
+  margin-bottom: 20px;
+  padding: 16px 20px;
+
+  border: 1px solid #e5eaf0;
+  border-radius: 10px;
+
+  background: #f8fafc;
+  color: var(--text-secondary);
+
+  font-size: 13px;
+  line-height: 1.6;
+
+  overflow-wrap: anywhere;
+}
+
+.transactions-permission-panel strong {
+  color: var(--text-primary);
+
+  font-weight: 650;
+}
+
+/* Tabela para usuários com acesso somente de leitura */
+
+.transactions-table.transactions-table--read-only {
+  min-width: 700px;
+}
+
+@media (max-width: 640px) {
+  .transactions-permission-panel {
+    flex-direction: column;
+    align-items: stretch;
+
+    padding: 16px;
+  }
+
+  .transactions-permission-panel button {
+    width: 100%;
+  }
+}
+
 /* Responsividade */
 
 @media (max-width: 640px) {

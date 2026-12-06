@@ -1,4 +1,4 @@
-import { getAccessToken } from './authService'
+import { getAccessToken, getCurrentUser } from './authService'
 import { WalletSessionExpiredError } from './walletService'
 
 const API_BASE_URL = '/api/v1/wallets'
@@ -275,4 +275,33 @@ export async function removeWalletMember(
     },
     signal,
   )
+}
+
+export async function getCurrentWalletRole(
+  walletId: number,
+  ownerId: number,
+  signal?: AbortSignal,
+): Promise<WalletRole> {
+  const [currentUser, members] = await Promise.all([
+    getCurrentUser(signal),
+    listWalletMembers(walletId, signal),
+  ])
+
+  if (!currentUser) {
+    throw new WalletSessionExpiredError()
+  }
+
+  const membership = members.find(
+    member => member.userId === currentUser.id,
+  )
+
+  if (!membership) {
+    throw new Error('Não foi possível identificar seu papel nesta carteira.',)
+  }
+
+  if (membership.role === 'OWNER' && currentUser.id !== ownerId) {
+    throw new Error('O servidor retornou um papel incompatível com a carteira.',)
+  }
+
+  return membership.role
 }

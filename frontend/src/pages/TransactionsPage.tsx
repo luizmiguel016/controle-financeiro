@@ -2,16 +2,15 @@ import { useEffect, useRef, useState, type FormEvent  } from 'react'
 import { Link, useNavigate } from 'react-router'
 import TransactionCreateForm from '../components/TransactionCreateForm'
 import { clearSession } from '../services/authService'
-
 import { listWallets, WalletSessionExpiredError, type Wallet, } from '../services/walletService'
-
 import { listCategories, CategorySessionExpiredError, type Category, type TransactionType, } from '../services/categoryService'
-
 import { listTransactions, deleteTransaction, TransactionSessionExpiredError, type PagedTransactions, type TransactionFilters, type Transaction, } from '../services/transactionService'
-
+import { getCurrentWalletRole, type WalletRole, } from '../services/walletMemberService'
 import './TransactionsPage.css'
 
 type PageStatus = 'loading' | 'success' | 'error'
+
+type WalletAccessState = | { status: 'loading' } | { status: 'success'; role: WalletRole } | { status: 'error'; message: string }
 
 type TransactionsState = | { status: 'loading' } | { status: 'success'; data: PagedTransactions } | { status: 'error'; message: string }
 
@@ -25,11 +24,19 @@ interface TransactionResultsProps extends TransactionsPanelProps {
   onEdit: (transaction: Transaction) => void
   onDelete: (transaction: Transaction) => void
   actionsDisabled: boolean
+  canWriteTransactions: boolean
 }
 
 interface TransactionActionPanelProps extends TransactionsPanelProps {
   isTransactionActionOpen: boolean
   onTransactionActionChange: (open: boolean) => void
+  ownerId: number
+}
+
+const walletRoleLabels: Record<WalletRole, string> = {
+  OWNER: 'Proprietário',
+  EDITOR: 'Editor',
+  VIEWER: 'Visualizador',
 }
 
 const EMPTY_FILTERS: TransactionFilters = {
@@ -102,6 +109,7 @@ function TransactionResults({
   onEdit,
   onDelete,
   actionsDisabled,
+  canWriteTransactions,
 }: TransactionResultsProps) {
   const [state, setState] = useState<TransactionsState>({
     status: 'loading',
@@ -255,7 +263,7 @@ function TransactionResults({
           aria-label="Tabela de transações"
           tabIndex={0}
         >
-          <table className="transactions-table">
+          <table className={`transactions-table${ canWriteTransactions ? '' : ' transactions-table--read-only'}`}>
             <thead>
               <tr>
                 <th scope="col">Descrição</th>
@@ -269,12 +277,14 @@ function TransactionResults({
                 >
                   Valor
                 </th>
-                <th
-                  scope="col"
-                  className="transaction-actions-column"
-                >
-                  Ações
-                </th>
+                {canWriteTransactions && (
+                  <th
+                    scope="col"
+                    className="transaction-actions-column"
+                  >
+                    Ações
+                  </th>
+                )}
               </tr>
             </thead>
 
@@ -324,55 +334,57 @@ function TransactionResults({
                       {isIncome ? '+' : '−'}{' '}
                       {formatCurrency(transaction.amount)}
                     </td>
-                    <td className="transaction-actions">
-                      <button
-                        className="transaction-action-button"
-                        type="button"
-                        disabled={actionsDisabled}
-                        aria-label={`Editar transação: ${transaction.description}`}
-                        onClick={() => onEdit(transaction)}
-                      >
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
+                    {canWriteTransactions && (
+                      <td className="transaction-actions">
+                        <button
+                          className="transaction-action-button"
+                          type="button"
+                          disabled={actionsDisabled}
+                          aria-label={`Editar transação: ${transaction.description}`}
+                          onClick={() => onEdit(transaction)}
                         >
-                          <path d="M12 20H20" />
-                          <path d="M16 4L20 8L9 19L4 20L5 15L16 4Z" />
-                        </svg>
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M12 20H20" />
+                            <path d="M16 4L20 8L9 19L4 20L5 15L16 4Z" />
+                          </svg>
 
-                        <span>Editar</span>
-                      </button>
+                          <span>Editar</span>
+                        </button>
 
-                      <button
-                        className="transaction-action-button transaction-action-button--danger"
-                        type="button"
-                        disabled={actionsDisabled}
-                        aria-label={`Excluir transação: ${transaction.description}`}
-                        onClick={() => onDelete(transaction)}
-                      >
-                        <svg
-                          viewBox="0 0 24 24"
-                          fill="none"
-                          stroke="currentColor"
-                          strokeWidth="1.8"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          aria-hidden="true"
+                        <button
+                          className="transaction-action-button transaction-action-button--danger"
+                          type="button"
+                          disabled={actionsDisabled}
+                          aria-label={`Excluir transação: ${transaction.description}`}
+                          onClick={() => onDelete(transaction)}
                         >
-                          <path d="M3 6H21" />
-                          <path d="M8 6V4H16V6" />
-                          <path d="M5 6L6 20H18L19 6" />
-                          <path d="M10 10V16M14 10V16" />
-                        </svg>
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M3 6H21" />
+                            <path d="M8 6V4H16V6" />
+                            <path d="M5 6L6 20H18L19 6" />
+                            <path d="M10 10V16M14 10V16" />
+                          </svg>
 
-                        <span>Excluir</span>
-                      </button>
-                    </td>
+                          <span>Excluir</span>
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 )
               })}
@@ -418,6 +430,7 @@ function TransactionsPanel({
   categories,
   isTransactionActionOpen,
   onTransactionActionChange,
+  ownerId,
 }: TransactionActionPanelProps) {
   const [draftFilters, setDraftFilters] = useState<TransactionFilters>(EMPTY_FILTERS)
 
@@ -427,7 +440,8 @@ function TransactionsPanel({
   })
 
   const [filterError, setFilterError] = useState('')
-
+  const [walletAccess, setWalletAccess] = useState<WalletAccessState>({status: 'loading',})
+  const [accessAttempt, setAccessAttempt] = useState(0)
   const [successMessage, setSuccessMessage] = useState('')
   const [editingTransaction, setEditingTransaction] = useState<Transaction | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Transaction | null>(null)
@@ -437,6 +451,7 @@ function TransactionsPanel({
   const deleteControllerRef = useRef<AbortController | null>(null)
   const navigate = useNavigate()
   const appliedFilters = appliedQuery.filters
+  const canWriteTransactions = walletAccess.status === 'success' && (walletAccess.role === 'OWNER' || walletAccess.role === 'EDITOR')
 
   useEffect(() => {
     if (deleteTarget !== null) {
@@ -450,6 +465,47 @@ function TransactionsPanel({
     }
   }, [])
 
+  useEffect(() => {
+    const controller = new AbortController()
+
+    getCurrentWalletRole(walletId, ownerId, controller.signal,)
+      .then(role => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        setWalletAccess({
+          status: 'success',
+          role,
+        })
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) {
+          return
+        }
+
+        if (error instanceof WalletSessionExpiredError) {
+          clearSession()
+          navigate('/login', { replace: true })
+          return
+        }
+
+        setWalletAccess({
+          status: 'error',
+          message: error instanceof Error ? error.message : 'Não foi possível verificar suas permissões.',
+        })
+      })
+
+    return () => {
+      controller.abort()
+    }
+  }, [walletId, ownerId, accessAttempt, navigate])
+
+  function handleAccessRetry() {
+    setWalletAccess({ status: 'loading' })
+
+    setAccessAttempt(value => value + 1)
+  }
 
   function handleApplyFilters(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -485,7 +541,7 @@ function TransactionsPanel({
   }
 
   function handleOpenCreateForm() {
-    if (isTransactionActionOpen) {
+    if (!canWriteTransactions || isTransactionActionOpen) {
       return
     }
 
@@ -495,7 +551,7 @@ function TransactionsPanel({
   }
 
   function handleOpenEditForm(transaction: Transaction) {
-    if (isTransactionActionOpen) {
+    if (!canWriteTransactions || isTransactionActionOpen) {
       return
     }
 
@@ -518,7 +574,7 @@ function TransactionsPanel({
   }
 
   function handleOpenDeleteConfirmation(transaction: Transaction) {
-    if (isTransactionActionOpen || deleteControllerRef.current) {
+    if (!canWriteTransactions || isTransactionActionOpen || deleteControllerRef.current) {
       return
     }
 
@@ -549,7 +605,7 @@ function TransactionsPanel({
   }
 
   async function handleDeleteTransaction() {
-    if (!deleteTarget || deleteControllerRef.current) {
+    if (!canWriteTransactions || !deleteTarget || deleteControllerRef.current) {
       return
     }
 
@@ -597,27 +653,73 @@ function TransactionsPanel({
 
   return (
     <>
-      <div className="transactions-create-toolbar">
-        <button
-          className="transactions-primary-button transactions-create-button"
-          type="button"
-          disabled={isTransactionActionOpen}
-          onClick={handleOpenCreateForm}
+      {walletAccess.status === 'loading' && (
+        <div
+          className="transactions-permission-panel"
+          role="status"
         >
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            aria-hidden="true"
-          >
-            <path d="M12 5V19M5 12H19" />
-          </svg>
+          Verificando suas permissões nesta carteira...
+        </div>
+      )}
 
-          <span>Nova transação</span>
-        </button>
-      </div>
+      {walletAccess.status === 'error' && (
+        <div className="transactions-permission-panel">
+          <p role="alert">
+            {walletAccess.message}
+            {' '}
+            As ações de alteração estão indisponíveis.
+          </p>
+
+          <button
+            className="transactions-pagination-button"
+            type="button"
+            onClick={handleAccessRetry}
+          >
+            Tentar novamente
+          </button>
+        </div>
+      )}
+
+      {walletAccess.status === 'success' && (
+        <div className="transactions-permission-panel">
+          <p>
+            Seu papel nesta carteira:{' '}
+
+            <strong>
+              {walletRoleLabels[walletAccess.role]}
+            </strong>
+          </p>
+
+          {walletAccess.role === 'VIEWER' && (
+            <span>
+              Seu acesso a esta carteira é somente para consulta.
+            </span>
+          )}
+        </div>
+      )}
+      {canWriteTransactions && (
+        <div className="transactions-create-toolbar">
+          <button
+            className="transactions-primary-button transactions-create-button"
+            type="button"
+            disabled={isTransactionActionOpen}
+            onClick={handleOpenCreateForm}
+          >
+            <svg
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M12 5V19M5 12H19" />
+            </svg>
+
+            <span>Nova transação</span>
+          </button>
+        </div>
+      )}
 
       {successMessage && (
         <p
@@ -628,7 +730,7 @@ function TransactionsPanel({
         </p>
       )}
 
-      {deleteTarget && (
+      {canWriteTransactions && deleteTarget && (
         <section
           className="transactions-filter-panel transaction-delete-panel"
           aria-labelledby="transaction-delete-title"
@@ -724,7 +826,7 @@ function TransactionsPanel({
         </section>
       )}
 
-      {isTransactionActionOpen && !deleteTarget && (
+      {canWriteTransactions && isTransactionActionOpen && !deleteTarget && (
         <TransactionCreateForm
           key={editingTransaction?.id ?? 'create'}
           walletId={walletId}
@@ -882,6 +984,7 @@ function TransactionsPanel({
         onEdit={handleOpenEditForm}
         onDelete={handleOpenDeleteConfirmation}
         actionsDisabled={isTransactionActionOpen}
+        canWriteTransactions={canWriteTransactions}
       />
     </>
   )
@@ -1063,6 +1166,7 @@ export default function TransactionsPage() {
             categories={categories}
             isTransactionActionOpen={isTransactionActionOpen}
             onTransactionActionChange={setIsTransactionActionOpen}
+            ownerId={selectedWallet.ownerId}
           />
         </>
       )}

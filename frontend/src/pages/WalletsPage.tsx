@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 
-import { clearSession } from '../services/authService'
+import { clearSession, getCurrentUser } from '../services/authService'
 import WalletMembersPanel from '../components/WalletMembersPanel'
 import { createWallet, deleteWallet, updateWallet, listWallets, WalletSessionExpiredError, type Wallet, } from '../services/walletService'
 
@@ -40,6 +40,7 @@ function WalletIcon() {
 
 export default function WalletsPage() {
   const [wallets, setWallets] = useState<Wallet[]>([])
+  const [currentUserId, setCurrentUserId] = useState<number | null>(null)
   const [status, setStatus] = useState<WalletsStatus>('loading')
   const [errorMessage, setErrorMessage] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -92,12 +93,20 @@ export default function WalletsPage() {
   useEffect(() => {
     const controller = new AbortController()
 
-    listWallets(controller.signal)
-      .then(data => {
+    Promise.all([
+      listWallets(controller.signal),
+      getCurrentUser(controller.signal),
+    ])
+      .then(([data, currentUser]) => {
         if (controller.signal.aborted) {
           return
         }
 
+        if (!currentUser) {
+          throw new WalletSessionExpiredError()
+        }
+
+        setCurrentUserId(currentUser.id)
         setWallets(data)
         setStatus('success')
       })
@@ -121,6 +130,10 @@ export default function WalletsPage() {
       controller.abort()
     }
   }, [attempt, navigate])
+
+  function isWalletOwner(wallet: Wallet): boolean {
+    return currentUserId !== null && wallet.ownerId === currentUserId
+  }
 
   function handleRetry() {
     setErrorMessage('')
@@ -159,7 +172,7 @@ export default function WalletsPage() {
   }
 
   function handleOpenEditForm(wallet: Wallet) {
-    if (actionsDisabled || submissionControllerRef.current) {
+    if (!isWalletOwner(wallet) || actionsDisabled || submissionControllerRef.current) {
       return
     }
 
@@ -185,6 +198,12 @@ export default function WalletsPage() {
     event.preventDefault()
 
     if (submissionControllerRef.current) {
+      return
+    }
+
+    if (editingWalletId !== null && !wallets.some(wallet => wallet.id === editingWalletId && isWalletOwner(wallet),)) {
+      setFormError('Somente o proprietário pode editar esta carteira.',)
+
       return
     }
 
@@ -248,7 +267,7 @@ export default function WalletsPage() {
   }
 
   function handleOpenDeleteConfirmation(wallet: Wallet) {
-    if (actionsDisabled || submissionControllerRef.current) {
+    if (!isWalletOwner(wallet) || actionsDisabled || submissionControllerRef.current) {
       return
     }
 
@@ -271,7 +290,7 @@ export default function WalletsPage() {
   }
 
   async function handleDeleteWallet() {
-    if (!deleteTarget || submissionControllerRef.current) {
+    if (!deleteTarget || !isWalletOwner(deleteTarget) || submissionControllerRef.current) {
       return
     }
 
@@ -588,6 +607,10 @@ export default function WalletsPage() {
                   <h2>{wallet.name}</h2>
 
                   <p>
+                    {isWalletOwner(wallet) ? 'Sua carteira' : 'Compartilhada com você'}
+                  </p>
+
+                  <p>
                     Criada em {formatDate(wallet.createdAt)}
                   </p>
                 </div>
@@ -623,51 +646,56 @@ export default function WalletsPage() {
 
                     <span>Membros</span>
                   </button>
-                  <button
-                    className="wallets-secondary-button wallet-card-action-button"
-                    type="button"
-                    disabled={actionsDisabled}
-                    aria-label={`Editar carteira: ${wallet.name}`}
-                    onClick={() => handleOpenEditForm(wallet)}
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M12 20H20" />
-                      <path d="M16 4L20 8L9 19L4 20L5 15L16 4Z" />
-                    </svg>
-                    <span>Editar</span>
-                  </button>
-                  <button
-                    className="wallets-secondary-button wallet-card-action-button wallet-card-action-button--danger"
-                    type="button"
-                    disabled={actionsDisabled}
-                    aria-label={`Excluir carteira: ${wallet.name}`}
-                    onClick={() => handleOpenDeleteConfirmation(wallet)}
-                  >
-                    <svg
-                      viewBox="0 0 24 24"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.8"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      aria-hidden="true"
-                    >
-                      <path d="M3 6H21" />
-                      <path d="M8 6V4H16V6" />
-                      <path d="M5 6L6 20H18L19 6" />
-                      <path d="M10 10V16M14 10V16" />
-                    </svg>
 
-                    <span>Excluir</span>
-                  </button>
+                  {isWalletOwner(wallet) && (
+                    <>
+                      <button
+                        className="wallets-secondary-button wallet-card-action-button"
+                        type="button"
+                        disabled={actionsDisabled}
+                        aria-label={`Editar carteira: ${wallet.name}`}
+                        onClick={() => handleOpenEditForm(wallet)}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M12 20H20" />
+                          <path d="M16 4L20 8L9 19L4 20L5 15L16 4Z" />
+                        </svg>
+                        <span>Editar</span>
+                      </button>
+                      <button
+                        className="wallets-secondary-button wallet-card-action-button wallet-card-action-button--danger"
+                        type="button"
+                        disabled={actionsDisabled}
+                        aria-label={`Excluir carteira: ${wallet.name}`}
+                        onClick={() => handleOpenDeleteConfirmation(wallet)}
+                      >
+                        <svg
+                          viewBox="0 0 24 24"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.8"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          aria-hidden="true"
+                        >
+                          <path d="M3 6H21" />
+                          <path d="M8 6V4H16V6" />
+                          <path d="M5 6L6 20H18L19 6" />
+                          <path d="M10 10V16M14 10V16" />
+                        </svg>
+
+                        <span>Excluir</span>
+                      </button>
+                    </>
+                  )}
                 </div>
               </article>
             ))}
