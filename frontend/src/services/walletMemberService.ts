@@ -159,3 +159,120 @@ export async function addWalletMember(
     throw new Error('Não foi possível confirmar a adição do membro. Consulte a listagem antes de tentar novamente.',)
   }
 }
+
+type WalletMemberMutation =
+  | {
+      method: 'PATCH'
+      role: AssignableWalletRole
+    }
+  | {
+      method: 'DELETE'
+    }
+
+async function mutateWalletMember(
+  walletId: number,
+  userId: number,
+  mutation: WalletMemberMutation,
+  signal?: AbortSignal,
+): Promise<void> {
+  const token = getAccessToken()
+
+  if (!token) {
+    throw new WalletSessionExpiredError()
+  }
+
+  const isUpdating = mutation.method === 'PATCH'
+
+  const action = isUpdating ? 'alteração do papel' : 'remoção do membro' 
+  let response: Response
+
+  try {
+    response = await fetch(
+      `${API_BASE_URL}/${walletId}/members/${userId}`,
+      {
+        method: mutation.method,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          ...(isUpdating
+            ? { 'Content-Type': 'application/json' }
+            : {}),
+        },
+        body: mutation.method === 'PATCH'
+          ? JSON.stringify({ role: mutation.role })
+          : undefined,
+        signal,
+      },
+    )
+  } catch {
+    throw new Error(`Não foi possível confirmar a ${action}. Verifique sua conexão e consulte a listagem antes de tentar novamente.`,)
+  }
+
+  if (response.status === 401) {
+    throw new WalletSessionExpiredError()
+  }
+
+  if (response.status === 400 || response.status === 403 ||  response.status === 404 ||response.status === 409 || 
+    response.status === 422
+  ) {
+    const errorBody: unknown = await response
+      .json()
+      .catch(() => null)
+
+    if (
+      typeof errorBody === 'object' &&
+      errorBody !== null &&
+      'message' in errorBody &&
+      typeof errorBody.message === 'string'
+    ) {
+      throw new Error(errorBody.message)
+    }
+
+    if (response.status === 403) {
+      throw new Error('Somente o proprietário pode gerenciar membros.')
+    }
+
+    if (response.status === 404) {
+      throw new Error('Carteira ou membro não encontrado.')
+    }
+
+    throw new Error(`Não foi possível realizar a ${action}.`)
+  }
+
+  const expectedStatus = isUpdating ? 200 : 204
+
+  if (response.status !== expectedStatus) {
+    throw new Error(`Não foi possível confirmar a ${action}. Consulte a listagem antes de tentar novamente.`,)
+  }
+}
+
+export async function updateWalletMemberRole(
+  walletId: number,
+  userId: number,
+  role: AssignableWalletRole,
+  signal?: AbortSignal,
+): Promise<void> {
+  return mutateWalletMember(
+    walletId,
+    userId,
+    {
+      method: 'PATCH',
+      role,
+    },
+    signal,
+  )
+}
+
+export async function removeWalletMember(
+  walletId: number,
+  userId: number,
+  signal?: AbortSignal,
+): Promise<void> {
+  return mutateWalletMember(
+    walletId,
+    userId,
+    {
+      method: 'DELETE',
+    },
+    signal,
+  )
+}

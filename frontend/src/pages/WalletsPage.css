@@ -657,7 +657,111 @@
   cursor: not-allowed;
 }
 
+/* Organização da listagem de membros */
+
+.wallet-member-item {
+  display: grid;
+
+  grid-template-columns: 46px minmax(0, 1fr) auto;
+}
+
+/* Ações dos membros */
+
+.wallet-member-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+
+  grid-column: 2 / -1;
+}
+
+/* Painel de gerenciamento */
+
+.wallet-member-management-panel {
+  margin-bottom: 28px;
+  padding: 24px;
+
+  border: 1px solid #e5eaf0;
+  border-radius: 12px;
+
+  background: #f8fafc;
+}
+
+.wallet-member-management-panel .wallet-create-heading h2 {
+  font-size: 18px;
+}
+
+.wallet-member-management-panel .wallet-create-heading p {
+  overflow-wrap: anywhere;
+}
+
+.wallet-member-management-panel--danger {
+  border-color: #efc5c5;
+
+  background: #fffafa;
+}
+
+/* Papel atual */
+
+.wallet-member-current-role {
+  margin-bottom: 20px;
+
+  color: var(--text-secondary);
+
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.wallet-member-current-role strong {
+  color: var(--text-primary);
+}
+
+/* Seletor do novo papel */
+
+.wallet-member-role-field {
+  grid-template-columns: minmax(0, 1fr);
+
+  max-width: 360px;
+}
+
+/* Ações de confirmação */
+
+.wallet-member-management-confirm {
+  margin-top: 24px;
+}
+
+.wallet-member-management-panel .auth-form-error {
+  margin-top: 20px;
+}
+
 /* Responsividade */
+
+@media (max-width: 640px) {
+  .wallet-member-item {
+    grid-template-columns: 40px minmax(0, 1fr);
+  }
+
+  .wallet-member-actions {
+    grid-column: 1 / -1;
+
+    justify-content: flex-start;
+  }
+
+  .wallet-member-actions button {
+    flex: 1;
+    min-height: 44px;
+  }
+
+  .wallet-member-management-panel {
+    padding: 18px;
+  }
+
+  .wallet-member-role-field {
+    max-width: none;
+  }
+}
 
 @media (max-width: 640px) {
   .wallet-member-invite-panel {

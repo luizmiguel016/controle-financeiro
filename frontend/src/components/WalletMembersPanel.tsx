@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import { clearSession, getCurrentUser } from '../services/authService'
 import { WalletSessionExpiredError, type Wallet, } from '../services/walletService'
-import { listWalletMembers,  addWalletMember, type WalletMember,type WalletRole,  type AssignableWalletRole,} from '../services/walletMemberService'
+import { listWalletMembers,  addWalletMember, updateWalletMemberRole, removeWalletMember,type WalletMember,type WalletRole,  type AssignableWalletRole,} from '../services/walletMemberService'
 
 interface WalletMembersPanelProps {
   wallet: Wallet
@@ -17,6 +17,17 @@ type MembersState =
       currentUserId: number
     }
   | { status: 'error'; message: string }
+
+type MemberAction =
+  | {
+      kind: 'role'
+      member: WalletMember
+      role: AssignableWalletRole
+    }
+  | {
+      kind: 'remove'
+      member: WalletMember
+    }
 
 const roleLabels: Record<WalletRole, string> = {
   OWNER: 'Proprietário',
@@ -58,6 +69,8 @@ export default function WalletMembersPanel({
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [formError, setFormError] = useState('')
   const [successMessage, setSuccessMessage] = useState('')
+  const [memberAction, setMemberAction] = useState<MemberAction | null>(null)
+  const [actionError, setActionError] = useState('')
   const submissionControllerRef = useRef<AbortController | null>(null)
 
   const closeButtonRef = useRef<HTMLButtonElement>(null)
@@ -122,17 +135,17 @@ export default function WalletMembersPanel({
     setAttempt(value => value + 1)
   }
 
-  const canInviteMembers =  state.status === 'success' && state.currentUserId === wallet.ownerId && state.members.some(member =>
-      member.userId === state.currentUserId &&
-      member.role === 'OWNER',
-    )
+  const canManageMembers = state.status === 'success' && state.currentUserId === wallet.ownerId && state.members.some(member =>
+    member.userId === state.currentUserId &&
+    member.role === 'OWNER',
+  )
 
   async function handleAddMember(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
 
-    if (!canInviteMembers || submissionControllerRef.current) {
+    if (!canManageMembers || memberAction !== null || submissionControllerRef.current ) {
       return
     }
 
@@ -191,6 +204,116 @@ export default function WalletMembersPanel({
     }
   }
 
+  function handleOpenMemberAction(
+    member: WalletMember,
+    kind: MemberAction['kind'],
+  ) {
+    if (
+      !canManageMembers ||
+      memberAction !== null ||
+      submissionControllerRef.current ||
+      member.role === 'OWNER' ||
+      member.userId === wallet.ownerId
+    ) {
+      return
+    }
+
+    setFormError('')
+    setActionError('')
+    setSuccessMessage('')
+
+    if (kind === 'role') {
+      setMemberAction({
+        kind: 'role',
+        member,
+        role: member.role,
+      })
+    } else {
+      setMemberAction({
+        kind: 'remove',
+        member,
+      })
+    }
+  }
+
+  function handleCancelMemberAction() {
+    if (submissionControllerRef.current) {
+      return
+    }
+
+    if (actionError) {
+      handleRetry()
+    }
+
+    setMemberAction(null)
+    setActionError('')
+  }
+
+  async function handleConfirmMemberAction() {
+    if (!canManageMembers || !memberAction || submissionControllerRef.current || memberAction.member.role === 'OWNER' || 
+      memberAction.member.userId === wallet.ownerId
+    ) {
+      return
+    }
+
+    if (memberAction.kind === 'role' && memberAction.role === memberAction.member.role ) {
+      return
+    }
+
+    setActionError('')
+    setSuccessMessage('')
+
+    const controller = new AbortController()
+
+    submissionControllerRef.current = controller
+    setIsSubmitting(true)
+
+    try {
+      if (memberAction.kind === 'role') {
+        await updateWalletMemberRole(
+          wallet.id,
+          memberAction.member.userId,
+          memberAction.role,
+          controller.signal,
+        )
+      } else {
+        await removeWalletMember(
+          wallet.id,
+          memberAction.member.userId,
+          controller.signal,
+        )
+      }
+
+      if (controller.signal.aborted) {
+        return
+      }
+
+      setSuccessMessage(memberAction.kind === 'role' ? 'Papel alterado com sucesso!' : 'Membro removido com sucesso!',)
+
+      setMemberAction(null)
+
+      handleRetry()
+    } catch (error: unknown) {
+      if (controller.signal.aborted) {
+        return
+      }
+
+      if (error instanceof WalletSessionExpiredError) {
+        clearSession()
+        navigate('/login', { replace: true })
+        return
+      }
+
+      setActionError(error instanceof Error ? error.message : 'Não foi possível concluir a operação.',)
+    } finally {
+      submissionControllerRef.current = null
+
+      if (!controller.signal.aborted) {
+        setIsSubmitting(false)
+      }
+    }
+  }
+
   return (
     <section
       className="wallet-create-panel wallet-members-panel"
@@ -228,7 +351,131 @@ export default function WalletMembersPanel({
         </p>
       )}
 
-      {canInviteMembers && (
+      {canManageMembers && memberAction && (
+        <section
+          className={`wallet-member-management-panel${
+            memberAction.kind === 'remove'
+              ? ' wallet-member-management-panel--danger'
+              : ''
+          }`}
+          aria-labelledby="wallet-member-management-title"
+          aria-busy={isSubmitting}
+        >
+          <div className="wallet-create-heading">
+            <h2 id="wallet-member-management-title">
+              {memberAction.kind === 'role'
+                ? 'Alterar papel do membro'
+                : 'Remover membro?'}
+            </h2>
+
+            <p>
+              {memberAction.member.userName}
+              {' · '}
+              {memberAction.member.userEmail}
+            </p>
+          </div>
+
+          <p className="wallet-member-current-role">
+            Papel atual:{' '}
+
+            <strong>
+              {roleLabels[memberAction.member.role]}
+            </strong>
+          </p>
+
+          {memberAction.kind === 'role' ? (
+            <div className="wallet-create-form">
+              <div className="wallet-member-invite-fields wallet-member-role-field">
+                <div className="form-field">
+                  <label htmlFor="wallet-member-new-role">
+                    Novo papel
+                  </label>
+
+                  <select
+                    id="wallet-member-new-role"
+                    value={memberAction.role}
+                    disabled={isSubmitting}
+                    onChange={event => {
+                      setMemberAction({
+                        ...memberAction,
+                        role: event.target.value === 'EDITOR'
+                          ? 'EDITOR'
+                          : 'VIEWER',
+                      })
+
+                      setActionError('')
+                    }}
+                  >
+                    <option value="EDITOR">
+                      Editor
+                    </option>
+
+                    <option value="VIEWER">
+                      Visualizador
+                    </option>
+                  </select>
+                </div>
+              </div>
+
+              <p className="wallet-input-hint">
+                {memberAction.role === 'EDITOR'
+                  ? 'O membro poderá consultar e gerenciar transações.'
+                  : 'O membro poderá apenas consultar as informações financeiras.'}
+              </p>
+            </div>
+          ) : (
+            <p className="wallet-delete-warning">
+              Ao remover este membro, ele perderá o acesso
+              a esta carteira e às suas informações financeiras.
+              As transações existentes serão preservadas.
+            </p>
+          )}
+
+          {actionError && (
+            <p className="auth-form-error" role="alert">
+              {actionError}
+            </p>
+          )}
+
+          <div className="wallet-form-actions wallet-member-management-confirm">
+            <button
+              className="wallets-secondary-button"
+              type="button"
+              disabled={isSubmitting}
+              onClick={handleCancelMemberAction}
+            >
+              Cancelar
+            </button>
+
+            <button
+              className={`wallets-primary-button${
+                memberAction.kind === 'remove'
+                  ? ' wallets-danger-button'
+                  : ''
+              }`}
+              type="button"
+              disabled={
+                isSubmitting ||
+                (
+                  memberAction.kind === 'role' &&
+                  memberAction.role === memberAction.member.role
+                )
+              }
+              onClick={handleConfirmMemberAction}
+            >
+              {memberAction.kind === 'role'
+                ? isSubmitting
+                  ? 'Salvando alterações...'
+                  : 'Salvar papel'
+                : isSubmitting
+                  ? 'Removendo membro...'
+                  : 'Remover membro'}
+            </button>
+          </div>
+        </section>
+      )}
+
+      {canManageMembers && memberAction === null && (
         <section
           className="wallet-member-invite-panel"
           aria-labelledby="wallet-member-invite-title"
@@ -416,6 +663,59 @@ export default function WalletMembersPanel({
                   >
                     {roleLabels[member.role]}
                   </span>
+
+                  {canManageMembers &&
+                    member.role !== 'OWNER' &&
+                    member.userId !== wallet.ownerId && (
+                      <div className="wallet-member-actions">
+                        <button
+                          className="wallets-secondary-button wallet-card-action-button"
+                          type="button"
+                          disabled={isSubmitting || memberAction !== null}
+                          aria-label={`Alterar papel de ${member.userName}`}
+                          onClick={() => handleOpenMemberAction(member, 'role')}
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <path d="M12 20H20" />
+                            <path d="M16 4L20 8L9 19L4 20L5 15L16 4Z" />
+                          </svg>
+
+                          <span>Alterar papel</span>
+                        </button>
+
+                        <button
+                          className="wallets-secondary-button wallet-card-action-button wallet-card-action-button--danger"
+                          type="button"
+                          disabled={isSubmitting || memberAction !== null}
+                          aria-label={`Remover ${member.userName} da carteira`}
+                          onClick={() => handleOpenMemberAction(member, 'remove')}
+                        >
+                          <svg
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
+                          >
+                            <circle cx="9" cy="7" r="4" />
+                            <path d="M2 21V18A6 6 0 0 1 8 12H10A6 6 0 0 1 16 18V21" />
+                            <path d="M17 12H23" />
+                          </svg>
+
+                          <span>Remover</span>
+                        </button>
+                      </div>
+                    )}
                 </li>
               ))}
             </ul>
